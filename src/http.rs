@@ -64,6 +64,9 @@ mod backend;
 #[path = "http/system.rs"]
 mod backend;
 
+#[cfg(any(test, target_os = "linux"))]
+mod wan;
+
 const API: &str = "https://api.cloudflare.com/client/v4/";
 const TRACE: &str = "https://www.cloudflare.com/cdn-cgi/trace";
 
@@ -79,6 +82,12 @@ fn check_status(code: u32) -> Result<()> {
 }
 
 pub fn public_ip(family: Family) -> Result<IpAddr> {
+    #[cfg(target_os = "linux")]
+    if family == Family::V4
+        && let Some(ip) = wan::ipv4()
+    {
+        return Ok(ip);
+    }
     parse_trace(&backend::trace(family)?, family)
 }
 
@@ -126,6 +135,10 @@ mod tests {
     #[test]
     #[ignore = "contacts Cloudflare without credentials"]
     fn live_public_ipv4() {
-        assert!(public_ip(Family::V4).unwrap().is_ipv4());
+        assert!(
+            parse_trace(&backend::trace(Family::V4).unwrap(), Family::V4)
+                .unwrap()
+                .is_ipv4()
+        );
     }
 }
