@@ -65,9 +65,25 @@ pub struct Visual {
     pub tick: u32,
     pub fine: bool,
     pub motion: bool,
+    scroll: usize,
+    overflow: usize,
+    section: String,
 }
 
 impl Visual {
+    pub fn overflow(&self) -> bool {
+        self.overflow > 0
+    }
+    pub fn scroll(&mut self, down: bool) {
+        self.scroll = if down {
+            (self.scroll + 1).min(self.overflow)
+        } else {
+            self.scroll.saturating_sub(1)
+        };
+    }
+    pub fn top(&mut self) {
+        self.scroll = 0;
+    }
     pub fn detect() -> Self {
         let locale = ["LC_ALL", "LC_CTYPE", "LANG"]
             .into_iter()
@@ -112,7 +128,7 @@ impl Layout {
                 18
             }
         } else if page.section == "OVERVIEW" {
-            22
+            if roomy { 26 } else { 22 }
         } else {
             15
         };
@@ -209,6 +225,12 @@ impl Visual {
         pointer: &mut Pointer,
     ) -> bool {
         pointer.hits.clear();
+        if self.section != page.section {
+            self.section.clear();
+            self.section.push_str(page.section);
+            self.top();
+        }
+        self.overflow = 0;
         let theme = Theme::new(depth);
         if area.is_empty() {
             return false;
@@ -243,7 +265,10 @@ impl Visual {
             depth,
         };
         ui.frame(area, page, self.motion, self.fine);
-        ui.contents(page)
+        let (fits, overflow) = ui.contents(page, self.scroll);
+        self.overflow = overflow;
+        self.scroll = self.scroll.min(overflow);
+        fits
     }
 }
 
@@ -466,7 +491,7 @@ impl Painter<'_> {
         }
     }
 
-    fn contents(&mut self, page: &Page<'_>) -> bool {
+    fn contents(&mut self, page: &Page<'_>, scroll: usize) -> (bool, usize) {
         let t = &self.theme;
         let r = self.layout.panel;
         let pad = if r.width >= 44 { 4 } else { 3 };
@@ -498,21 +523,43 @@ impl Painter<'_> {
         } else {
             button_y
         };
-        let mut fits = page.title.len() <= width as usize || page.section != "REVIEW";
-        for line in page.lines {
+        let overview = page.section == "OVERVIEW";
+        let capacity = usize::from(last.saturating_sub(y));
+        let mut rows = Vec::with_capacity(page.lines.len());
+        for (index, line) in page.lines.iter().enumerate() {
+            let record = line.starts_with("A      ") || line.starts_with("AAAA   ");
+            let style = if overview && index == 0 {
+                bold(t.pane.fg(if page.alert { t.rose } else { t.ink }))
+            } else if overview && record {
+                bold(t.pane.fg(t.mint))
+            } else if page.section == "REVIEW" && index == 0 {
+                bold(t.pane.fg(t.ink))
+            } else {
+                t.pane.fg(t.muted)
+            };
+            if overview && (record || line.starts_with("Vault  ")) && r.height >= 20 {
+                rows.push(("", style));
+            }
             for chunk in wrap(line, width as usize) {
-                if y >= last {
-                    fits = false;
-                    break;
-                }
-                self.buf
-                    .set_stringn(left, y, chunk, width as usize, t.pane.fg(t.muted));
-                y += 1;
+                rows.push((chunk, style));
             }
         }
+        let overflow = rows.len().saturating_sub(capacity);
+        let offset = scroll.min(overflow);
+        for (chunk, style) in rows.into_iter().skip(offset).take(capacity) {
+            self.buf.set_stringn(left, y, chunk, width as usize, style);
+            y += 1;
+        }
+        if overflow > 0 {
+            let label = format!("Up/Dn {}/{}", offset + 1, overflow + 1);
+            let x = r.right() - 3 - label.len() as u16;
+            self.buf
+                .set_string(x, r.y + 1, label, bold(t.pane.fg(t.mint)));
+        }
+        let fits = page.title.len() <= width as usize && overflow == 0;
         if let Some(field) = page.field {
             let style = t.pane.bg(t.field);
-            if r.height >= 23 {
+            if r.height >= 23 && y < field_y - 2 {
                 let note = match page.title {
                     "Hostname" => "FULL DNS NAME",
                     "Cloudflare API token" => "HIDDEN INPUT",
@@ -544,7 +591,7 @@ impl Painter<'_> {
             );
         }
         self.actions(page, fits, button_y, button_height, left, width);
-        fits || page.field.is_some()
+        (fits || page.field.is_some(), overflow)
     }
 }
 fn wrap(mut text: &str, width: usize) -> Vec<&str> {
@@ -709,6 +756,40 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn scrolls_an_overflowing_page_without_moving_the_buttons() {
+        let area = Rect::new(0, 0, 40, 14);
+        let lines = (0..25).map(|i| format!("Row {i}")).collect::<Vec<_>>();
+        let mut visual = Visual::default();
+        let mut pointer = Pointer::default();
+        let mut page = Page {
+            section: "OVERVIEW",
+            title: "Cloudflare DNS",
+            lines: &lines,
+            field: None,
+            alert: false,
+        };
+        let mut buffer = Buffer::empty(area);
+        visual.draw(&mut buffer, area, Depth::Rgb, &page, false, &mut pointer);
+        let hits = pointer.hits.clone();
+        assert!(visual.overflow());
+        for _ in 0..50 {
+            visual.scroll(true);
+        }
+        visual.draw(&mut buffer, area, Depth::Rgb, &page, false, &mut pointer);
+        assert!(hits == pointer.hits);
+        let text = buffer
+            .content
+            .iter()
+            .map(|c| c.symbol())
+            .collect::<String>();
+        assert!(text.contains("Row 24"));
+        page.section = "REVIEW";
+        assert!(!visual.draw(&mut buffer, area, Depth::Rgb, &page, false, &mut pointer));
+        assert_eq!(visual.scroll, 0);
+        assert!(!pointer.hits.iter().any(|h| h.key == KeyCode::Char('y')));
     }
 
     #[test]

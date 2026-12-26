@@ -10,6 +10,7 @@ use crossterm::{
     event::{
         self, DisableBracketedPaste, DisableFocusChange, DisableMouseCapture, EnableBracketedPaste,
         EnableFocusChange, EnableMouseCapture, Event, KeyCode, KeyEventKind, KeyModifiers,
+        MouseEventKind,
     },
     execute,
     terminal::{self, EnterAlternateScreen, LeaveAlternateScreen},
@@ -76,6 +77,12 @@ impl Screen {
                 .map_err(|_| DISPLAY)?;
                 self.pointer.selecting = !self.pointer.selecting;
             }
+            KeyCode::Up | KeyCode::PageUp | KeyCode::Down | KeyCode::PageDown
+                if self.visual.overflow() =>
+            {
+                self.visual
+                    .scroll(matches!(code, KeyCode::Down | KeyCode::PageDown));
+            }
             KeyCode::F(3) => self.visual.motion = !self.visual.motion,
             KeyCode::F(4) => self.visual.fine = !self.visual.fine,
             _ => return Ok(false),
@@ -95,7 +102,7 @@ impl Screen {
             }
             let frame = self.animated().then_some(self.next_frame);
             if frame.is_some_and(|at| at <= now) {
-                self.visual.tick = (self.visual.tick + 1) % 2046720;
+                self.visual.tick = self.visual.tick.wrapping_add(1);
                 self.next_frame = now + self.interval;
                 return Ok(Wake::Paint);
             }
@@ -114,6 +121,17 @@ impl Screen {
                 }
                 Event::Resize(..) => {
                     self.pointer.reset();
+                    return Ok(Wake::Paint);
+                }
+                Event::Mouse(mouse)
+                    if self.visual.overflow()
+                        && matches!(
+                            mouse.kind,
+                            MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
+                        ) =>
+                {
+                    self.pointer.reset();
+                    self.visual.scroll(mouse.kind == MouseEventKind::ScrollDown);
                     return Ok(Wake::Paint);
                 }
                 Event::Mouse(mouse) => match self.pointer.respond(mouse) {
@@ -292,7 +310,11 @@ fn dashboard(
         }
     }
     loop {
-        let mut lines = vec![session.profile.hostname.clone(), String::new()];
+        let mut lines = Vec::with_capacity(10);
+        if !message.is_empty() {
+            lines.push(message.clone());
+        }
+        lines.push(session.profile.hostname.clone());
         for target in &session.profile.targets {
             match session.state.get(&target.id) {
                 Some(e) => {
@@ -303,21 +325,20 @@ fn dashboard(
                 None => lines.push(format!("{}   No local verification yet", target.family)),
             }
         }
-        lines.push(String::new());
         lines.push(format!("Vault  {}", session.protection()));
         if deadline.is_some() {
             lines.push("Auto  Every 5 min in this window".into());
         } else if !session.unattended {
             lines.push("S  Start automatic updates".into());
         }
-        if !message.is_empty() {
-            lines.push(String::new());
-            lines.push(message.clone());
-        }
         screen.present(
             Page {
                 section: "OVERVIEW",
-                title: "Cloudflare DNS",
+                title: if alert {
+                    "Needs attention"
+                } else {
+                    "Cloudflare DNS"
+                },
                 lines: &lines,
                 field: None,
                 alert,
@@ -329,6 +350,7 @@ fn dashboard(
             Wake::Input(Event::Key(key)) => (key.code, false),
             _ => continue,
         };
+        screen.visual.top();
         match code {
             KeyCode::Char('q' | 'Q') => return Ok(()),
             KeyCode::Char('f' | 'F') => {
