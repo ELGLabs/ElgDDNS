@@ -17,8 +17,16 @@ case ${1:-} in
   *) echo 'Usage: packaging/openwrt/build.sh mips|mipsel|mips64 [lite]' >&2; exit 2 ;;
 esac
 features=()
+extra_flags=""
 case ${2:-} in
-  lite) features+=(--no-default-features) ;;
+  lite)
+    # A smaller CLI-only release for the 4 KiB page 24Kc boards above.
+    # Keep the default page alignment for other targets.
+    export CARGO_PROFILE_RELEASE_OPT_LEVEL=z CARGO_PROFILE_RELEASE_PANIC=abort
+    features+=(--no-default-features -Z build-std-features=optimize_for_size)
+    extra_flags="-Zlocation-detail=none"
+    if [[ $cpu == 24kc ]]; then extra_flags+=" -Clink-arg=-Wl,-z,max-page-size=4096"; fi
+    ;;
   '') ;;
   *) echo 'Optional build profile must be lite' >&2; exit 2 ;;
 esac
@@ -81,7 +89,7 @@ export PKG_CONFIG_ALLOW_CROSS=1 PKG_CONFIG_LIBDIR="$libs/pkgconfig" PKG_CONFIG_P
 key=${target//-/_}
 export "CC_$key=$tool-gcc" "AR_$key=$tool-ar"
 export "CARGO_TARGET_${key^^}_LINKER=$tool-gcc"
-export "CARGO_TARGET_${key^^}_RUSTFLAGS=-Ctarget-feature=-crt-static -Clink-self-contained=no -Lnative=$libs"
+export "CARGO_TARGET_${key^^}_RUSTFLAGS=-Ctarget-feature=-crt-static -Clink-self-contained=no -Lnative=$libs $extra_flags"
 cargo "+$nightly" build --locked --release --target "$target" \
     -Z build-std=std,panic_abort "${features[@]}"
 bin=${CARGO_TARGET_DIR:-target}/$target/release/elglabs
