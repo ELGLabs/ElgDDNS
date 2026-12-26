@@ -1,19 +1,25 @@
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 
 fn run(args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_elglabs"))
+    let home = tempfile::tempdir().unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_elglabs"))
         .args(args)
+        .env("HOME", home.path())
+        .env("USERPROFILE", home.path())
+        .stdin(Stdio::null())
         .output()
-        .expect("could not run elglabs")
+        .expect("could not run elglabs");
+    assert!(!home.path().join(".elglabs/elgddns/vault.bin").exists());
+    output
 }
 
 #[test]
-fn routes_only_the_two_documented_invocations() {
-    for (args, mode) in [(&[][..], "[CLI]"), (&["tui"][..], "[TUI]")] {
+fn unattended_first_runs_never_prompt_or_write_credentials() {
+    for args in [&[][..], &["tui"][..]] {
         let output = run(args);
-        assert!(output.status.success());
-        assert!(output.stderr.is_empty());
-        assert!(String::from_utf8_lossy(&output.stdout).contains(mode));
+        assert_eq!(output.status.code(), Some(1));
+        assert!(output.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&output.stderr).contains("elglabs:"));
     }
 }
 

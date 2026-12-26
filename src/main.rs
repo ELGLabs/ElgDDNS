@@ -1,17 +1,29 @@
+mod app;
+mod cli;
+
+use elgddns::storage::Storage;
 use std::{env, process::ExitCode};
 
 fn main() -> ExitCode {
     let mut args = env::args_os().skip(1);
-    let mode = match (args.next(), args.next()) {
-        (None, None) => "CLI",
-        (Some(arg), None) if arg == "tui" => "TUI",
+    let tui = match (args.next(), args.next()) {
+        (None, None) => false,
+        (Some(arg), None) if arg == "tui" => true,
         _ => {
             eprintln!("Usage: elglabs [tui]");
             return ExitCode::from(2);
         }
     };
-
-    println!("ELGLabs / elgddns {} [{mode}]", env!("CARGO_PKG_VERSION"));
-    println!("Preview build. The dashboard and DNS sync are not available yet.");
-    ExitCode::SUCCESS
+    let result = if tui {
+        Err("TUI unavailable in this build. Run elglabs for CLI setup.")
+    } else {
+        Storage::home().and_then(|storage| cli::run(&storage))
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("elglabs: {error}");
+            ExitCode::FAILURE
+        }
+    }
 }
