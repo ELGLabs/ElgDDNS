@@ -130,7 +130,7 @@ pub(super) fn shimmer(img: &mut Canvas, tick: u32) {
     for i in 1..(w * h / 80).clamp(9, 130) {
         let x = noise(i as u32 * 3) % w;
         let y = noise(i as u32 * 3 + 1) % (h * 49 / 100).max(1);
-        let t = (tick + i as u32 * 7) % 26;
+        let t = (tick % 26 + i as u32 * 7) % 26;
         let light = if t < 7 {
             0.76
         } else if t < 14 {

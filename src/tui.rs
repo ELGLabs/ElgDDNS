@@ -157,7 +157,7 @@ impl Screen {
         }
     }
 
-    fn present(&mut self, page: Page<'_>, blink: bool) -> Result<bool> {
+    fn present(&mut self, page: Page<'_>, busy: bool) -> Result<bool> {
         let mut fits = false;
         self.terminal
             .draw(|f| {
@@ -168,7 +168,7 @@ impl Screen {
                     area,
                     self.depth,
                     &page,
-                    blink,
+                    busy,
                     &mut self.pointer,
                 );
             })
@@ -270,11 +270,49 @@ impl Wizard for Screen {
         }
     }
 
+    fn working<T: Send>(
+        &mut self,
+        message: &str,
+        job: impl FnOnce() -> Result<T> + Send,
+    ) -> Result<T> {
+        self.progress(message)?;
+        std::thread::scope(|scope| {
+            // Never detach an in-flight DNS write or accept a key meant for
+            // the loading screen as confirmation of the next step.
+            let worker = std::thread::Builder::new()
+                .stack_size(512 * 1024)
+                .spawn_scoped(scope, job)
+                .map_err(|_| "Cannot start this task. Try the CLI on this device.")?;
+            while !worker.is_finished() {
+                let poll_until = Instant::now() + Duration::from_millis(50);
+                match self.input(Some(poll_until)) {
+                    Ok(Wake::Paint) => {
+                        if self.progress(message).is_err() {
+                            break;
+                        }
+                    }
+                    Ok(Wake::Input(Event::Paste(data))) => drop(Zeroizing::new(data)),
+                    Ok(Wake::Input(_) | Wake::Sync) | Err(CANCEL) => {}
+                    // Finish an authorized write even if the terminal closes.
+                    // The caller must still be able to persist its result.
+                    Err(_) => break,
+                }
+            }
+            worker
+                .join()
+                .map_err(|_| "The operation stopped unexpectedly. Check DNS before retrying.")?
+        })
+    }
+
     fn progress(&mut self, message: &str) -> Result<()> {
         self.present(
             Page {
-                section: "CLOUDFLARE",
-                title: "Working with Cloudflare",
+                section: "WORKING",
+                title: if message.starts_with("Protecting") {
+                    "Local vault"
+                } else {
+                    "Cloudflare DNS"
+                },
                 lines: &[message.into()],
                 field: None,
                 alert: false,
@@ -380,11 +418,10 @@ fn dashboard(
                 }
             },
             KeyCode::Char('u' | 'U') => {
-                screen.progress("Checking Cloudflare...")?;
                 if deadline.is_some() {
                     deadline = Some(Instant::now() + schedule::INTERVAL);
                 }
-                match session.sync(store, !due) {
+                match screen.working("Checking Cloudflare...", || session.sync(store, !due)) {
                     Ok(results) => {
                         alert = results.iter().any(|outcome| outcome.result.is_err());
                         message = results

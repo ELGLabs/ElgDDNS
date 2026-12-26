@@ -89,7 +89,7 @@ pub(super) fn draw(img: &mut Canvas, cx: i32, cy: i32, size: i32, tick: u32, bus
     let face = Face {
         w,
         h,
-        blink: busy || matches!(tick % 41, 34 | 35),
+        blink: matches!(tick % 41, 34 | 35) || (busy && tick % 16 < 2),
         glint: ((tick % 64) as i32 - 8) * w / 14,
     };
     let sy = cy + size / 2 + 1;

@@ -263,6 +263,7 @@ impl Visual {
             theme,
             layout,
             depth,
+            tick: self.tick,
         };
         ui.frame(area, page, self.motion, self.fine);
         let (fits, overflow) = ui.contents(page, self.scroll);
@@ -278,6 +279,7 @@ struct Painter<'a> {
     theme: Theme,
     layout: Layout,
     depth: Depth,
+    tick: u32,
 }
 
 impl Painter<'_> {
@@ -466,9 +468,20 @@ impl Painter<'_> {
                 );
                 x += step;
             }
-        } else if page.section == "CLOUDFLARE" {
-            self.buf
-                .set_string(left, y, "Working...", self.theme.pane.fg(self.theme.rose));
+        } else if page.section == "WORKING" {
+            let t = &self.theme;
+            if self.depth == Depth::Mono {
+                self.buf.set_string(left, y, "Working...", bold(t.pane));
+            } else {
+                let pos = u32::from(width - 6);
+                let offset = (self.tick.wrapping_mul(2) % (pos * 2)).abs_diff(pos);
+                fill(self.buf, Rect::new(left, y, width, 1), t.pane.bg(t.field));
+                fill(
+                    self.buf,
+                    Rect::new(left + offset as u16, y, 6, 1),
+                    t.pane.bg(t.rose),
+                );
+            }
         } else {
             let (key, first, key2, second) = match page.section {
                 "REVIEW" => (

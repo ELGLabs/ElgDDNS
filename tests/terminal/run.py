@@ -52,7 +52,10 @@ def terminal(exe, home, steps, tui=False, expected=0):
     pid, fd = pty.fork()
     if pid == 0:
         fcntl.ioctl(1, termios.TIOCSWINSZ, struct.pack("HHHH", 27, 105, 0, 0))
-        env = {"HOME": str(home), "TERM": "xterm-256color", "COLORTERM": "truecolor"}
+        env = {
+            "HOME": str(home), "TERM": "xterm-256color",
+            "COLORTERM": "truecolor", "LC_ALL": "C.UTF-8",
+        }
         os.execve(exe, [str(exe)] + (["tui"] if tui else []), env)
     data = b""
     status = None
@@ -110,6 +113,18 @@ def exercise(exe, home):
     assert b"Cancelled" in data
     assert not (profile / "vault.bin").exists() and not record.exists()
 
+    # At 105x27 the Next button covers column 64 on row 20. A drag must
+    # leave the hostname editable. A subsequent click advances the form.
+    data = terminal(exe, home, [
+        (b"F4 Safe view", b"\x1b[200~home.example\x1b[201~"),
+        (b"home.example", b"\x1b[<0;64;20M\x1b[<32;65;20M\x1b[<0;64;20m"
+                          b"\x1b[200~.com\x1b[201~"),
+        (b".com", b"\x1b[<0;64;20M\x1b[<0;64;20m"),
+        (b"Cloudflare API token", b"\x04"),
+    ], tui=True)
+    assert b"\x1b[?1006l" in data and b"\x1b[?1049l" in data
+    assert not (profile / "vault.bin").exists() and not record.exists()
+
     data = terminal(exe, home, initial + [yes, unlock, unlock, no])
     assert b"synchronized" in data
     for item in profile.iterdir():
@@ -127,16 +142,23 @@ def exercise(exe, home):
     data = terminal(exe, home, [(b"passphrase > ", b"invalid-test\r")], expected=1)
     assert b"Cannot unlock" in data
 
+    # Force a slow offline response and change display settings while busy.
     # Ratatui can leave individual cells unchanged between frames.
+    (home / "slow").touch()
     data = terminal(exe, home, [
         (b"Vault passphrase", PASSWORD + b"\r"),
         (b"OVERVIEW", b"\x1bOQ"),  # F2 gives native selection back to the terminal.
         (b"\x1b[?1006l", b"\x1bOQ"),
-        (b"\x1b[?1006h", b"q"),
+        (b"\x1b[?1006h", b"u"),
+        (b"WORKING", b"\x1bOR"),  # F3
+        (b"Animate", b"\x1bOS"),  # F4
+        (b"Verified", b"q"),
     ], tui=True)
     assert b"home.example." in data and b"1.0.0.1" in data and b"Last verified" in data
     assert data.count(b"\x1b[?1006h") == 2
     assert data.count(b"\x1b[?1006l") == 2
+    assert data.index(b"WORKING") < data.index(b"HD pixels") < data.index(b"Verified")
+    assert b"\x1b[?1004l" in data and b"\x1b[?2004l" in data
     assert b"\x1b[?1049l" in data
     print("Offline CLI and TUI scenarios passed.")
 

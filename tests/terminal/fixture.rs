@@ -44,6 +44,10 @@ pub(super) fn trace(family: Family) -> Result<Vec<u8>> {
     if family == Family::V6 {
         return Err("offline");
     }
-    let ip = std::fs::read_to_string(std::env::home_dir().unwrap().join("ip")).unwrap();
+    let home = std::env::home_dir().unwrap();
+    if home.join("slow").exists() {
+        std::thread::sleep(std::time::Duration::from_millis(650));
+    }
+    let ip = fs::read_to_string(home.join("ip")).unwrap();
     Ok(format!("ip={ip}\n").into_bytes())
 }

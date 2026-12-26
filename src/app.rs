@@ -22,6 +22,17 @@ pub trait Wizard {
     }
     fn confirm(&mut self, title: &str, lines: &[String]) -> Result<bool>;
     fn progress(&mut self, message: &str) -> Result<()>;
+
+    // CLI jobs stay on the calling thread. A TUI may service its event loop
+    // until the same operation finishes.
+    fn working<T: Send>(
+        &mut self,
+        message: &str,
+        job: impl FnOnce() -> Result<T> + Send,
+    ) -> Result<T> {
+        self.progress(message)?;
+        job()
+    }
 }
 
 pub struct Session {
@@ -71,8 +82,7 @@ fn create_key(ui: &mut impl Wizard) -> Result<Key> {
     if pass != again {
         return Err("Passphrases did not match.");
     }
-    ui.progress("Protecting local credentials...")?;
-    Key::password(&pass)
+    ui.working("Protecting local credentials...", || Key::password(&pass))
 }
 
 impl Session {
@@ -113,9 +123,11 @@ impl Session {
             "Limit it to this zone with Zone Read and DNS Write. Input is hidden.",
             true,
         )?)?;
-        ui.progress("Checking Cloudflare and detecting public addresses...")?;
         let api = Cloudflare::new(&token);
-        let draft = Draft::inspect(&api, host, public_ip)?;
+        let draft = ui.working(
+            "Checking Cloudflare and detecting public addresses...",
+            || Draft::inspect(&api, host, public_ip),
+        )?;
         let mut preview = vec![format!("Host   {}", draft.host.as_str())];
         for (ip, change) in &draft.changes {
             let family = Family::of(*ip);
@@ -139,8 +151,7 @@ impl Session {
             Some(session) => Arc::clone(&session.key),
             None => Arc::new(create_key(ui)?),
         };
-        ui.progress("Synchronizing DNS...")?;
-        let (profile, state) = draft.confirm(&api, now())?;
+        let (profile, state) = ui.working("Synchronizing DNS...", || draft.confirm(&api, now()))?;
         let stored = key.seal(&token, &profile)?;
         lock.save(Item::Vault, &stored)
             .map_err(|_| "DNS applied, but saving the vault failed. Check your storage.")?;
