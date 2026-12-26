@@ -1,4 +1,4 @@
-//! No UI work on scheduled runs. The event loop blocks while the screen is idle.
+//! Fullscreen rendering and input are isolated from CLI and scheduled runs.
 mod art;
 mod pointer;
 mod view;
@@ -8,8 +8,8 @@ use crate::schedule::{self, Timer};
 use crossterm::{
     cursor::Show,
     event::{
-        self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
-        Event, KeyCode, KeyEventKind, KeyModifiers,
+        self, DisableBracketedPaste, DisableFocusChange, DisableMouseCapture, EnableBracketedPaste,
+        EnableFocusChange, EnableMouseCapture, Event, KeyCode, KeyEventKind, KeyModifiers,
     },
     execute,
     terminal::{self, EnterAlternateScreen, LeaveAlternateScreen},
@@ -17,7 +17,7 @@ use crossterm::{
 use elgddns::{http::Result, storage::Storage};
 use ratatui::{Terminal, backend::CrosstermBackend};
 use std::io::{self, IsTerminal};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use view::{Depth, Page};
 use zeroize::Zeroizing;
 
@@ -29,6 +29,7 @@ impl Drop for Restore {
     fn drop(&mut self) {
         let _ = execute!(
             io::stdout(),
+            DisableFocusChange,
             DisableMouseCapture,
             DisableBracketedPaste,
             Show,
@@ -42,46 +43,99 @@ struct Screen {
     terminal: Terminal<CrosstermBackend<io::Stdout>>,
     depth: Depth,
     pointer: pointer::Pointer,
+    visual: view::Visual,
+    focused: bool,
+    next_frame: Instant,
+    interval: Duration,
+    drawable: bool,
+}
+
+enum Wake {
+    Input(Event),
+    Paint,
+    Sync,
 }
 
 impl Screen {
-    fn input(&mut self) -> Result<Event> {
-        loop {
-            let event = event::read().map_err(|_| DISPLAY)?;
-            if let Event::Key(key) = event {
-                if key.kind == KeyEventKind::Release {
-                    continue;
+    fn animated(&self) -> bool {
+        self.visual.motion
+            && self.focused
+            && self.drawable
+            && !self.pointer.selecting
+            && self.depth != Depth::Mono
+    }
+
+    fn control(&mut self, code: KeyCode) -> Result<bool> {
+        match code {
+            KeyCode::F(2) => {
+                if self.pointer.selecting {
+                    execute!(io::stdout(), EnableMouseCapture)
+                } else {
+                    execute!(io::stdout(), DisableMouseCapture)
                 }
-                if key.code == KeyCode::Esc
-                    || key.modifiers.contains(KeyModifiers::CONTROL)
-                        && matches!(key.code, KeyCode::Char('c' | 'd'))
-                {
-                    return Err(CANCEL);
-                }
+                .map_err(|_| DISPLAY)?;
+                self.pointer.selecting = !self.pointer.selecting;
             }
-            match event {
-                Event::Key(key) if key.code == KeyCode::F(2) => {
-                    if self.pointer.selecting {
-                        execute!(io::stdout(), EnableMouseCapture)
-                    } else {
-                        execute!(io::stdout(), DisableMouseCapture)
-                    }
-                    .map_err(|_| DISPLAY)?;
-                    self.pointer.selecting = !self.pointer.selecting;
+            KeyCode::F(3) => self.visual.motion = !self.visual.motion,
+            KeyCode::F(4) => self.visual.fine = !self.visual.fine,
+            _ => return Ok(false),
+        }
+        self.next_frame = Instant::now() + self.interval;
+        self.pointer.reset();
+        Ok(true)
+    }
+
+    // The absolute sync deadline wins over animation, keyboard repeats
+    // and ignored mouse motion. A stream of events cannot starve a sync.
+    fn input(&mut self, deadline: Option<Instant>) -> Result<Wake> {
+        loop {
+            let now = Instant::now();
+            if deadline.is_some_and(|at| at <= now) {
+                return Ok(Wake::Sync);
+            }
+            let frame = self.animated().then_some(self.next_frame);
+            if frame.is_some_and(|at| at <= now) {
+                self.visual.tick = (self.visual.tick + 1) % 2046720;
+                self.next_frame = now + self.interval;
+                return Ok(Wake::Paint);
+            }
+            if let Some(at) = frame.into_iter().chain(deadline).min()
+                && !event::poll(at.saturating_duration_since(now)).map_err(|_| DISPLAY)?
+            {
+                continue;
+            }
+            let event = event::read().map_err(|_| DISPLAY)?;
+            let key = match event {
+                Event::FocusLost | Event::FocusGained => {
+                    self.focused = matches!(event, Event::FocusGained);
                     self.pointer.reset();
-                    return Ok(Event::FocusGained);
+                    self.next_frame = Instant::now() + self.interval;
+                    return Ok(Wake::Paint);
+                }
+                Event::Resize(..) => {
+                    self.pointer.reset();
+                    return Ok(Wake::Paint);
                 }
                 Event::Mouse(mouse) => match self.pointer.respond(mouse) {
-                    pointer::Response::Activate(KeyCode::Esc) => return Err(CANCEL),
-                    pointer::Response::Activate(key) => return Ok(Event::Key(key.into())),
-                    pointer::Response::Repaint => return Ok(event),
+                    pointer::Response::Activate(code) => code.into(),
+                    pointer::Response::Repaint => return Ok(Wake::Paint),
                     pointer::Response::Ignore => continue,
                 },
-                _ => {
-                    self.pointer.reset();
-                    return Ok(event);
-                }
+                Event::Key(key) if key.kind == KeyEventKind::Release => continue,
+                Event::Key(key) => key,
+                Event::Paste(_) => return Ok(Wake::Input(event)),
+            };
+            if key.code == KeyCode::Esc
+                || (key.modifiers.contains(KeyModifiers::CONTROL)
+                    && matches!(key.code, KeyCode::Char('c' | 'd')))
+            {
+                return Err(CANCEL);
             }
+            if self.control(key.code)? {
+                return Ok(Wake::Paint);
+            }
+            self.pointer.reset();
+            return Ok(Wake::Input(Event::Key(key)));
         }
     }
 
@@ -90,7 +144,8 @@ impl Screen {
         self.terminal
             .draw(|f| {
                 let area = f.area();
-                fits = view::draw(
+                self.drawable = area.width >= 40 && area.height >= 14;
+                fits = self.visual.draw(
                     f.buffer_mut(),
                     area,
                     self.depth,
@@ -111,12 +166,11 @@ impl Screen {
                     title: "Check your setup",
                     lines: &[error.to_string()],
                     field: None,
-                    keys: "Enter  Retry     Esc  Cancel",
                     alert: true,
                 },
                 false,
             )?;
-            if let Event::Key(key) = self.input()?
+            if let Wake::Input(Event::Key(key)) = self.input(None)?
                 && key.code == KeyCode::Enter
             {
                 return Ok(());
@@ -142,13 +196,12 @@ impl Wizard for Screen {
                     title: label,
                     lines: &[hint.into()],
                     field: Some(field),
-                    keys: "Enter  Next      Esc  Cancel",
                     alert: false,
                 },
                 false,
             )?;
-            match self.input()? {
-                Event::Key(key) => match key.code {
+            match self.input(None)? {
+                Wake::Input(Event::Key(key)) => match key.code {
                     KeyCode::Enter if fits && !value.is_empty() => return Ok(value),
                     KeyCode::Backspace => {
                         value.pop();
@@ -161,7 +214,7 @@ impl Wizard for Screen {
                     }
                     _ => {}
                 },
-                Event::Paste(data) => {
+                Wake::Input(Event::Paste(data)) => {
                     let data = Zeroizing::new(data);
                     let part = data.trim_end_matches(['\n', '\r']);
                     if part.chars().any(char::is_control)
@@ -185,12 +238,11 @@ impl Wizard for Screen {
                     title,
                     lines,
                     field: None,
-                    keys: "Y  Confirm      N  Cancel",
                     alert: true,
                 },
                 false,
             )?;
-            if let Event::Key(key) = self.input()? {
+            if let Wake::Input(Event::Key(key)) = self.input(None)? {
                 match key.code {
                     KeyCode::Char('y' | 'Y') if fits => return Ok(true),
                     KeyCode::Char('n' | 'N') | KeyCode::Enter => return Ok(false),
@@ -207,7 +259,6 @@ impl Wizard for Screen {
                 title: "Working with Cloudflare",
                 lines: &[message.into()],
                 field: None,
-                keys: "Working...",
                 alert: false,
             },
             true,
@@ -269,23 +320,14 @@ fn dashboard(
                 title: "Cloudflare DNS",
                 lines: &lines,
                 field: None,
-                keys: "U Sync  E Edit  S Timer  Q Quit",
                 alert,
             },
             false,
         )?;
-        let due = if let Some(at) = deadline {
-            let wait = at.saturating_duration_since(Instant::now());
-            wait.is_zero() || !event::poll(wait).map_err(|_| DISPLAY)?
-        } else {
-            false
-        };
-        let code = if due {
-            KeyCode::Char('u')
-        } else if let Event::Key(key) = screen.input()? {
-            key.code
-        } else {
-            continue;
+        let (code, due) = match screen.input(deadline)? {
+            Wake::Sync => (KeyCode::Char('u'), true),
+            Wake::Input(Event::Key(key)) => (key.code, false),
+            _ => continue,
         };
         match code {
             KeyCode::Char('q' | 'Q') => return Ok(()),
@@ -392,13 +434,27 @@ pub fn run() -> Result<()> {
         io::stdout(),
         EnterAlternateScreen,
         EnableBracketedPaste,
-        EnableMouseCapture
+        EnableMouseCapture,
+        EnableFocusChange
     )
     .map_err(|_| DISPLAY)?;
     let mut screen = Screen {
         terminal: Terminal::new(CrosstermBackend::new(io::stdout())).map_err(|_| DISPLAY)?,
         depth: Depth::detect(),
         pointer: pointer::Pointer::default(),
+        visual: view::Visual::detect(),
+        focused: true,
+        next_frame: Instant::now(),
+        drawable: false,
+        interval: Duration::from_millis(
+            if cfg!(any(target_arch = "mips", target_arch = "mips64")) {
+                400
+            } else if std::env::var_os("SSH_CONNECTION").is_some() {
+                250
+            } else {
+                125
+            },
+        ),
     };
     match wizard(&mut screen, &store) {
         Err(CANCEL) => Ok(()),

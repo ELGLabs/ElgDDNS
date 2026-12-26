@@ -1,94 +1,141 @@
-//! Palette-indexed pixel art. Two painted spaces form one square pixel.
-//! The tiles contain no glyphs, image protocols or special font characters.
+//! A terminal-sized pixel canvas. Static scenery is cached at the current
+//! resolution. Motion only repaints the heart, stars and water highlights.
 use super::view::Depth;
-use ratatui::{
-    buffer::Buffer,
-    layout::Rect,
-    style::{Color, Style},
-};
+use ratatui::{buffer::Buffer, layout::Rect, style::Color};
 
-// Cream rabbit, coral headphones, lavender laptop and a vinyl pedestal.
-const BUNNY: &[&[u8]] = &[
-    b"    WW           ",
-    b"   WPWS    WWW   ",
-    b"   WPPW   WPPPW  ",
-    b"    WPW  WPWSWS  ",
-    b"    SDDDDDDD     ",
-    b"   DDWWWWWWDD    ",
-    b"  DDWWWWWWWWDD   ",
-    b"  PRWWDWWDWWRP   ",
-    b"  BRWPPWWPPWRB   ",
-    b"  PRSWWDDWWSRP   ",
-    b"   SSSWWWWSSS    ",
-    b"   WVVVVVVVDBS   ",
-    b"  WSVVWWWWVDBWS  ",
-    b"  PWSVVVVVVDDPW  ",
-    b" DDSSDDDDDDDSSDD ",
-    b"DVVVDDDDDDDDVVVVD",
-    b" DDDVVVVVVVVVDDD ",
-    b"    DDDDDDDDD    ",
-];
+mod heart;
+mod sky;
+mod title;
 
-const SKY: [u32; 10] = [
-    0x5941b1, 0x7654c9, 0x9968d3, 0xc683cf, 0xec9fbe, 0xffc0ac, 0x9f76c0, 0x7557b4, 0x543c9b,
-    0x402b80,
-];
+type Ink = u32;
 
-pub fn scene(buf: &mut Buffer, area: Rect, depth: Depth, blink: bool) {
-    if area.width < 34 || area.height < 18 || depth == Depth::Mono {
-        return;
-    }
-    let left = area.x + (area.width - 34) / 2;
-    let top = area.y + (area.height - 18) / 2;
-    for y in 0..area.height {
-        let row = (usize::from(y) * SKY.len() / usize::from(area.height)).min(SKY.len() - 1);
-        let sky = depth.paint(SKY[row], if row < 6 { Color::Magenta } else { Color::Blue });
-        buf.set_style(
-            Rect::new(area.x, area.y + y, area.width, 1),
-            Style::new().bg(sky),
-        );
-    }
-    for (x, y) in [
-        (2, 3),
-        (3, 2),
-        (3, 3),
-        (4, 3),
-        (3, 4),
-        (29, 5),
-        (6, 7),
-        (30, 1),
-        (11, 1),
-    ] {
-        buf.set_style(
-            Rect::new(left + x, top + y, 1, 1),
-            Style::new().bg(depth.paint(0xffdbbf, Color::White)),
-        );
-    }
-    for (y, row) in BUNNY.iter().enumerate() {
-        for (x, &pixel) in row.iter().enumerate() {
-            let (rgb, basic) = match pixel {
-                b'W' => (0xfff1d9, Color::White),
-                b'S' => (0xf3b8b8, Color::Gray),
-                b'P' => (0xff859d, Color::LightRed),
-                b'R' => (0xa84778, Color::Red),
-                b'B' => (0x72e5ec, Color::Cyan),
-                b'V' => (0x795cbc, Color::LightBlue),
-                b'D' if blink && y == 7 => (0xfff1d9, Color::White),
-                b'D' => (0x30204e, Color::Black),
-                _ => continue,
-            };
-            buf.set_style(
-                Rect::new(left + 2 * x as u16, top + y as u16, 2, 1),
-                Style::new().bg(depth.paint(rgb, basic)),
-            );
+fn blend(a: Ink, b: Ink, t: f32) -> Ink {
+    let t = (t.clamp(0., 1.) * 256.) as u32;
+    let channel = |s| (((a >> s) & 255u32) * (256 - t) + ((b >> s) & 255u32) * t) >> 8;
+    (channel(16) << 16) | (channel(8) << 8) | channel(0)
+}
+
+#[derive(Clone, Default)]
+struct Canvas {
+    width: i32,
+    height: i32,
+    pixels: Vec<Ink>,
+}
+
+impl Canvas {
+    fn new(w: i32, h: i32) -> Self {
+        Self {
+            width: w,
+            height: h,
+            pixels: vec![0; (w * h) as usize],
         }
     }
-    buf.set_string(
-        left + 13,
-        top + 12,
-        " (><) ",
-        Style::new()
-            .fg(depth.paint(0xfff1d9, Color::White))
-            .bg(depth.paint(0x795cbc, Color::LightBlue)),
-    );
+    fn rect(&mut self, x: i32, y: i32, w: i32, h: i32, color: Ink) {
+        let l = x.max(0);
+        let r = (x + w).min(self.width);
+        if l >= r {
+            return;
+        }
+        for j in y.max(0)..(y + h).min(self.height) {
+            let start = j * self.width;
+            self.pixels[(start + l) as usize..(start + r) as usize].fill(color);
+        }
+    }
+    fn at(&self, x: i32, y: i32) -> Ink {
+        self.pixels[(y * self.width + x) as usize]
+    }
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub struct Scene {
+    pub area: Rect,
+    pub hero: Rect,
+    pub fine: bool,
+}
+
+#[derive(Default)]
+pub struct Landscape {
+    scene: Scene,
+    base: Canvas,
+    working: Canvas,
+}
+
+impl Landscape {
+    pub fn paint(&mut self, buf: &mut Buffer, scene: Scene, depth: Depth, tick: u32, busy: bool) {
+        if scene.area.is_empty() || depth == Depth::Mono {
+            return;
+        }
+        let stride = if scene.fine { 2 } else { 1 };
+        let rows = i32::from(scene.area.height) * stride;
+        let width = i32::from(scene.area.width);
+        // Each coarse pixel spans two columns. A fine pixel is half a cell,
+        // so both paths use a square world even on plain ASCII terminals.
+        let cols = if scene.fine { width } else { (width + 1) / 2 };
+        let hero = scene.hero;
+        let x = (i32::from(hero.x) - i32::from(scene.area.x)) * cols / width;
+        let y = (i32::from(hero.y) - i32::from(scene.area.y)) * stride;
+        let w = i32::from(hero.width) * cols / width;
+        let h = i32::from(hero.height) * stride;
+        let cx = x + w / 2;
+        let banner = title::size(w, h);
+        let available = (h - banner - 2).max(0);
+        let size = (available * 84 / 100).min(w * 78 / 100).clamp(0, 155);
+        let cy = y + banner + available / 2;
+        if self.scene != scene {
+            self.scene = scene;
+            self.base = Canvas::new(cols, rows);
+            sky::backdrop(&mut self.base, cx, w);
+        }
+        self.working.clone_from(&self.base);
+        let canvas = &mut self.working;
+        sky::shimmer(canvas, tick);
+        if banner > 0 {
+            title::draw(canvas, cx, y + 1, w, banner);
+        }
+        if size >= 11 {
+            heart::draw(canvas, cx, cy, size, tick, busy);
+        }
+        for (ry, row) in buf.content.chunks_exact_mut(width as usize).enumerate() {
+            let py = ry as i32 * stride;
+            for (rx, cell) in row.iter_mut().enumerate() {
+                let px = if scene.fine { rx as i32 } else { rx as i32 / 2 };
+                let top = depth.pixel(canvas.at(px, py));
+                let bottom = if scene.fine {
+                    depth.pixel(canvas.at(px, py + 1))
+                } else {
+                    top
+                };
+                cell.set_bg(bottom);
+                if top != bottom {
+                    cell.set_symbol("▀").set_fg(top);
+                } else {
+                    cell.set_char(' ');
+                }
+            }
+        }
+    }
+}
+
+impl Depth {
+    fn pixel(self, rgb: u32) -> Color {
+        let [_, r, g, b] = rgb.to_be_bytes();
+        let basic = if r > 224 && g > 188 {
+            Color::White
+        } else if r > 222 && g < 108 {
+            Color::LightRed
+        } else if r > 210 {
+            Color::LightMagenta
+        } else if g > 165 {
+            Color::LightCyan
+        } else if r > 136 {
+            Color::Magenta
+        } else if b > 187 {
+            Color::LightBlue
+        } else if b > 92 {
+            Color::Blue
+        } else {
+            Color::Black
+        };
+        self.paint(rgb, basic)
+    }
 }
