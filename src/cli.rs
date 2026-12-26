@@ -69,6 +69,8 @@ pub fn run(storage: &Storage) -> Result<()> {
         );
         if !session.unattended {
             println!("A passphrase is needed for each run on this device.");
+        } else {
+            println!("{}", crate::schedule::offer(&mut ui, &session)?);
         }
     } else {
         println!("Cancelled. DNS and settings were left unchanged.");

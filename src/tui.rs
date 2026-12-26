@@ -182,9 +182,24 @@ impl Wizard for Screen {
     }
 }
 
-fn dashboard(screen: &mut Screen, store: &Storage, mut session: Session) -> Result<()> {
+fn dashboard(
+    screen: &mut Screen,
+    store: &Storage,
+    mut session: Session,
+    first: bool,
+) -> Result<()> {
     let mut message = String::new();
     let mut alert = false;
+    if first {
+        match crate::schedule::offer(screen, &session) {
+            Ok(note) => message = note.into(),
+            Err(CANCEL) => {}
+            Err(error) => {
+                alert = true;
+                message = error.into();
+            }
+        }
+    }
     loop {
         let mut lines = vec![session.profile.hostname.clone(), String::new()];
         for target in &session.profile.targets {
@@ -212,7 +227,7 @@ fn dashboard(screen: &mut Screen, store: &Storage, mut session: Session) -> Resu
                 title: "Cloudflare DNS",
                 lines: &lines,
                 field: None,
-                keys: "U Sync   E Edit   F View   Q Quit",
+                keys: "U Sync  E Edit  S Timer  Q Quit",
                 alert,
             },
             false,
@@ -227,6 +242,17 @@ fn dashboard(screen: &mut Screen, store: &Storage, mut session: Session) -> Resu
                     Depth::Mono
                 }
             }
+            KeyCode::Char('s' | 'S') => match crate::schedule::offer(screen, &session) {
+                Ok(note) => {
+                    message = note.into();
+                    alert = false;
+                }
+                Err(CANCEL) => {}
+                Err(error) => {
+                    message = error.into();
+                    alert = true;
+                }
+            },
             KeyCode::Char('u' | 'U') => {
                 screen.progress("Checking Cloudflare...")?;
                 match session.sync(store, true) {
@@ -273,11 +299,11 @@ fn dashboard(screen: &mut Screen, store: &Storage, mut session: Session) -> Resu
 fn wizard(screen: &mut Screen, storage: &Storage) -> Result<()> {
     loop {
         let result = Session::open(storage, screen).and_then(|s| match s {
-            Some(session) => Ok(Some(session)),
-            None => Session::setup(storage, screen, None),
+            Some(session) => Ok(Some((session, false))),
+            None => Session::setup(storage, screen, None).map(|v| v.map(|s| (s, true))),
         });
         match result {
-            Ok(Some(session)) => return dashboard(screen, storage, session),
+            Ok(Some((session, first))) => return dashboard(screen, storage, session, first),
             Ok(None) | Err(CANCEL) => return Ok(()),
             Err(DISPLAY) => return Err(DISPLAY),
             Err(error) => screen.error(error)?,
