@@ -1,4 +1,8 @@
-use super::art;
+use super::{
+    art,
+    pointer::{Hit, Pointer},
+};
+use crossterm::event::KeyCode;
 use ratatui::{
     buffer::Buffer,
     layout::Rect,
@@ -56,7 +60,15 @@ pub struct Page<'a> {
     pub alert: bool,
 }
 
-pub fn draw(buf: &mut Buffer, area: Rect, depth: Depth, page: &Page<'_>, blink: bool) -> bool {
+pub fn draw(
+    buf: &mut Buffer,
+    area: Rect,
+    depth: Depth,
+    page: &Page<'_>,
+    blink: bool,
+    pointer: &mut Pointer,
+) -> bool {
+    pointer.hits.clear();
     if area.is_empty() {
         return false;
     }
@@ -149,6 +161,36 @@ pub fn draw(buf: &mut Buffer, area: Rect, depth: Depth, page: &Page<'_>, blink: 
         page.keys
     };
     buf.set_stringn(card.x + 2, foot, footer, usize::from(card.width - 3), keys);
+    let actions: &[(&str, KeyCode)] = match page.section {
+        "CONNECT" | "ATTENTION" => &[("Enter  ", KeyCode::Enter), ("Esc  ", KeyCode::Esc)],
+        "REVIEW" if fits => &[("Y ", KeyCode::Char('y')), ("N ", KeyCode::Char('n'))],
+        "OVERVIEW" => &[
+            ("U ", KeyCode::Char('u')),
+            ("E ", KeyCode::Char('e')),
+            ("S ", KeyCode::Char('s')),
+            ("Q ", KeyCode::Char('q')),
+        ],
+        _ => &[],
+    };
+    for &(prefix, key) in actions {
+        if let Some(i) = footer.find(prefix) {
+            let rest = &footer[i + prefix.len()..];
+            let len = prefix.len() + rest.find("  ").unwrap_or(rest.len());
+            let bounds = Rect::new(card.x + 2 + i as u16, foot, len as u16, 1);
+            pointer.hits.push(Hit { bounds, key });
+            if pointer.hover == Some(key) {
+                buf.set_style(bounds, keys.add_modifier(Modifier::UNDERLINED));
+            }
+        }
+    }
+    if card.width > 55 {
+        let label = if pointer.selecting {
+            "F2  Resume mouse"
+        } else {
+            "F2  Select text"
+        };
+        buf.set_string(card.right() - 18, foot, label, keys);
+    }
     fits
 }
 
@@ -181,7 +223,7 @@ mod tests {
             keys: "Y Confirm",
             alert: false,
         };
-        let ok = draw(&mut buf, area, depth, &page, false);
+        let ok = draw(&mut buf, area, depth, &page, false, &mut Pointer::default());
         let content = buf.content();
         let visible = content.iter().map(|c| c.symbol()).collect::<String>();
         assert!(visible.is_ascii());

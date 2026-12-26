@@ -130,9 +130,13 @@ def exercise(exe, home):
     # Ratatui can leave individual cells unchanged between frames.
     data = terminal(exe, home, [
         (b"Vault passphrase", PASSWORD + b"\r"),
-        (b"OVERVIEW", b"q"),
+        (b"OVERVIEW", b"\x1bOQ"),  # F2 gives native selection back to the terminal.
+        (b"\x1b[?1006l", b"\x1bOQ"),
+        (b"\x1b[?1006h", b"q"),
     ], tui=True)
     assert b"home.example." in data and b"1.0.0.1" in data and b"Last verified" in data
+    assert data.count(b"\x1b[?1006h") == 2
+    assert data.count(b"\x1b[?1006l") == 2
     assert b"\x1b[?1049l" in data
     print("Offline CLI and TUI scenarios passed.")
 

@@ -1,5 +1,6 @@
 //! No UI work on scheduled runs. The event loop blocks while the screen is idle.
 mod art;
+mod pointer;
 mod view;
 
 use crate::app::{Session, Wizard, now};
@@ -7,8 +8,8 @@ use crate::schedule::{self, Timer};
 use crossterm::{
     cursor::Show,
     event::{
-        self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyCode, KeyEventKind,
-        KeyModifiers,
+        self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
+        Event, KeyCode, KeyEventKind, KeyModifiers,
     },
     execute,
     terminal::{self, EnterAlternateScreen, LeaveAlternateScreen},
@@ -28,6 +29,7 @@ impl Drop for Restore {
     fn drop(&mut self) {
         let _ = execute!(
             io::stdout(),
+            DisableMouseCapture,
             DisableBracketedPaste,
             Show,
             LeaveAlternateScreen
@@ -39,33 +41,63 @@ impl Drop for Restore {
 struct Screen {
     terminal: Terminal<CrosstermBackend<io::Stdout>>,
     depth: Depth,
-}
-
-fn input() -> Result<Event> {
-    loop {
-        let event = event::read().map_err(|_| DISPLAY)?;
-        if let Event::Key(key) = event {
-            if key.kind == KeyEventKind::Release {
-                continue;
-            }
-            if key.code == KeyCode::Esc
-                || key.modifiers.contains(KeyModifiers::CONTROL)
-                    && matches!(key.code, KeyCode::Char('c' | 'd'))
-            {
-                return Err(CANCEL);
-            }
-        }
-        return Ok(event);
-    }
+    pointer: pointer::Pointer,
 }
 
 impl Screen {
+    fn input(&mut self) -> Result<Event> {
+        loop {
+            let event = event::read().map_err(|_| DISPLAY)?;
+            if let Event::Key(key) = event {
+                if key.kind == KeyEventKind::Release {
+                    continue;
+                }
+                if key.code == KeyCode::Esc
+                    || key.modifiers.contains(KeyModifiers::CONTROL)
+                        && matches!(key.code, KeyCode::Char('c' | 'd'))
+                {
+                    return Err(CANCEL);
+                }
+            }
+            match event {
+                Event::Key(key) if key.code == KeyCode::F(2) => {
+                    if self.pointer.selecting {
+                        execute!(io::stdout(), EnableMouseCapture)
+                    } else {
+                        execute!(io::stdout(), DisableMouseCapture)
+                    }
+                    .map_err(|_| DISPLAY)?;
+                    self.pointer.selecting = !self.pointer.selecting;
+                    self.pointer.reset();
+                    return Ok(Event::FocusGained);
+                }
+                Event::Mouse(mouse) => match self.pointer.respond(mouse) {
+                    pointer::Response::Activate(KeyCode::Esc) => return Err(CANCEL),
+                    pointer::Response::Activate(key) => return Ok(Event::Key(key.into())),
+                    pointer::Response::Repaint => return Ok(event),
+                    pointer::Response::Ignore => continue,
+                },
+                _ => {
+                    self.pointer.reset();
+                    return Ok(event);
+                }
+            }
+        }
+    }
+
     fn present(&mut self, page: Page<'_>, blink: bool) -> Result<bool> {
         let mut fits = false;
         self.terminal
             .draw(|f| {
                 let area = f.area();
-                fits = view::draw(f.buffer_mut(), area, self.depth, &page, blink);
+                fits = view::draw(
+                    f.buffer_mut(),
+                    area,
+                    self.depth,
+                    &page,
+                    blink,
+                    &mut self.pointer,
+                );
             })
             .map_err(|_| DISPLAY)?;
         Ok(fits)
@@ -84,7 +116,7 @@ impl Screen {
                 },
                 false,
             )?;
-            if let Event::Key(key) = input()?
+            if let Event::Key(key) = self.input()?
                 && key.code == KeyCode::Enter
             {
                 return Ok(());
@@ -115,7 +147,7 @@ impl Wizard for Screen {
                 },
                 false,
             )?;
-            match input()? {
+            match self.input()? {
                 Event::Key(key) => match key.code {
                     KeyCode::Enter if fits && !value.is_empty() => return Ok(value),
                     KeyCode::Backspace => {
@@ -158,7 +190,7 @@ impl Wizard for Screen {
                 },
                 false,
             )?;
-            if let Event::Key(key) = input()? {
+            if let Event::Key(key) = self.input()? {
                 match key.code {
                     KeyCode::Char('y' | 'Y') if fits => return Ok(true),
                     KeyCode::Char('n' | 'N') | KeyCode::Enter => return Ok(false),
@@ -250,7 +282,7 @@ fn dashboard(
         };
         let code = if due {
             KeyCode::Char('u')
-        } else if let Event::Key(key) = input()? {
+        } else if let Event::Key(key) = screen.input()? {
             key.code
         } else {
             continue;
@@ -356,10 +388,17 @@ pub fn run() -> Result<()> {
     }
     terminal::enable_raw_mode().map_err(|_| DISPLAY)?;
     let _restore = Restore;
-    execute!(io::stdout(), EnterAlternateScreen, EnableBracketedPaste).map_err(|_| DISPLAY)?;
+    execute!(
+        io::stdout(),
+        EnterAlternateScreen,
+        EnableBracketedPaste,
+        EnableMouseCapture
+    )
+    .map_err(|_| DISPLAY)?;
     let mut screen = Screen {
         terminal: Terminal::new(CrosstermBackend::new(io::stdout())).map_err(|_| DISPLAY)?,
         depth: Depth::detect(),
+        pointer: pointer::Pointer::default(),
     };
     match wizard(&mut screen, &store) {
         Err(CANCEL) => Ok(()),
