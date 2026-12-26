@@ -31,9 +31,43 @@ fn command(program: &str, args: &[&str]) -> Result<()> {
     Ok(())
 }
 
-pub fn offer(ui: &mut impl Wizard, session: &Session) -> Result<&'static str> {
-    if !session.unattended {
-        return Ok("Automatic updates require an unlocked vault.");
+pub const INTERVAL: std::time::Duration = std::time::Duration::from_secs(300);
+
+pub enum Timer {
+    System,
+    Session,
+    Off,
+}
+
+impl Timer {
+    pub fn message(&self) -> &'static str {
+        match self {
+            Self::System => "Scheduled every 5 minutes.",
+            Self::Session => "Checking every 5 min until exit.",
+            Self::Off => "Schedule unchanged.",
+        }
+    }
+}
+
+pub fn offer(ui: &mut impl Wizard, session: &Session) -> Result<Timer> {
+    offer_for(ui, session.unattended, session.protection())
+}
+
+fn offer_for(ui: &mut impl Wizard, unattended: bool, protection: &str) -> Result<Timer> {
+    if !unattended {
+        let keep_open = ui.confirm(
+            "Keep syncing in this window?",
+            &[
+                "No persistent key store. Keep this session open for updates every 5 minutes."
+                    .into(),
+                "Exit to stop. Your next session will need the vault passphrase.".into(),
+            ],
+        )?;
+        return Ok(if keep_open {
+            Timer::Session
+        } else {
+            Timer::Off
+        });
     }
     let exe = std::env::current_exe().map_err(|_| BAD_PATH)?;
     let exe = exe.to_str().ok_or(BAD_PATH)?;
@@ -44,14 +78,14 @@ pub fn offer(ui: &mut impl Wizard, session: &Session) -> Result<&'static str> {
         format!("Run with {} every 5 minutes.", native::name()),
         format!("Keep this file in place: {exe}"),
     ];
-    if session.protection() == "Passphrase" {
+    if protection == "Passphrase" {
         detail.push("Unlock again after a reboot or kernel key expiry.".into());
     }
     if !ui.confirm("Enable automatic updates?", &detail)? {
-        return Ok("Schedule unchanged.");
+        return Ok(Timer::Off);
     }
     native::install(exe)?;
-    Ok("Scheduled every 5 minutes.")
+    Ok(Timer::System)
 }
 
 #[cfg(any(unix, test))]
@@ -84,4 +118,40 @@ fn only_reuses_own_identical_schedule_files() {
     assert!(!install_file(&path, "job").unwrap());
     assert!(install_file(&path, "different").is_err());
     assert_eq!(std::fs::read_to_string(path).unwrap(), "job");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use zeroize::Zeroizing;
+
+    struct Answer(bool);
+
+    impl Wizard for Answer {
+        fn ask(&mut self, _: &'static str, _: &str, _: bool) -> Result<Zeroizing<String>> {
+            panic!("a timer must never ask for a secret");
+        }
+        fn confirm(&mut self, _: &str, _: &[String]) -> Result<bool> {
+            Ok(self.0)
+        }
+        fn progress(&mut self, _: &str) -> Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn password_only_timers_stay_in_the_current_process() {
+        assert!(matches!(
+            offer_for(&mut Answer(true), false, "Passphrase"),
+            Ok(Timer::Session)
+        ));
+        assert!(matches!(
+            offer_for(&mut Answer(false), false, "Passphrase"),
+            Ok(Timer::Off)
+        ));
+        assert!(matches!(
+            offer_for(&mut Answer(false), true, "Passphrase"),
+            Ok(Timer::Off)
+        ));
+    }
 }

@@ -3,6 +3,7 @@ mod art;
 mod view;
 
 use crate::app::{Session, Wizard, now};
+use crate::schedule::{self, Timer};
 use crossterm::{
     cursor::Show,
     event::{
@@ -15,6 +16,7 @@ use crossterm::{
 use elgddns::{http::Result, storage::Storage};
 use ratatui::{Terminal, backend::CrosstermBackend};
 use std::io::{self, IsTerminal};
+use std::time::Instant;
 use view::{Depth, Page};
 use zeroize::Zeroizing;
 
@@ -188,11 +190,17 @@ fn dashboard(
     mut session: Session,
     first: bool,
 ) -> Result<()> {
+    let mut deadline: Option<Instant> = None;
     let mut message = String::new();
     let mut alert = false;
     if first {
         match crate::schedule::offer(screen, &session) {
-            Ok(note) => message = note.into(),
+            Ok(timer) => {
+                if matches!(timer, Timer::Session) {
+                    deadline = Some(Instant::now() + schedule::INTERVAL);
+                }
+                message = timer.message().into();
+            }
             Err(CANCEL) => {}
             Err(error) => {
                 alert = true;
@@ -214,8 +222,10 @@ fn dashboard(
         }
         lines.push(String::new());
         lines.push(format!("Vault  {}", session.protection()));
-        if !session.unattended {
-            lines.push("Manual unlock required".into());
+        if deadline.is_some() {
+            lines.push("Auto  Every 5 min in this window".into());
+        } else if !session.unattended {
+            lines.push("S  Start automatic updates".into());
         }
         if !message.is_empty() {
             lines.push(String::new());
@@ -232,8 +242,20 @@ fn dashboard(
             },
             false,
         )?;
-        let Event::Key(key) = input()? else { continue };
-        match key.code {
+        let due = if let Some(at) = deadline {
+            let wait = at.saturating_duration_since(Instant::now());
+            wait.is_zero() || !event::poll(wait).map_err(|_| DISPLAY)?
+        } else {
+            false
+        };
+        let code = if due {
+            KeyCode::Char('u')
+        } else if let Event::Key(key) = input()? {
+            key.code
+        } else {
+            continue;
+        };
+        match code {
             KeyCode::Char('q' | 'Q') => return Ok(()),
             KeyCode::Char('f' | 'F') => {
                 screen.depth = if screen.depth == Depth::Mono {
@@ -242,9 +264,17 @@ fn dashboard(
                     Depth::Mono
                 }
             }
+            KeyCode::Char('s' | 'S') if deadline.is_some() => {
+                deadline = None;
+                message = "Automatic updates stopped.".into();
+                alert = false;
+            }
             KeyCode::Char('s' | 'S') => match crate::schedule::offer(screen, &session) {
-                Ok(note) => {
-                    message = note.into();
+                Ok(timer) => {
+                    if matches!(timer, Timer::Session) {
+                        deadline = Some(Instant::now() + schedule::INTERVAL);
+                    }
+                    message = timer.message().into();
                     alert = false;
                 }
                 Err(CANCEL) => {}
@@ -255,7 +285,10 @@ fn dashboard(
             },
             KeyCode::Char('u' | 'U') => {
                 screen.progress("Checking Cloudflare...")?;
-                match session.sync(store, true) {
+                if deadline.is_some() {
+                    deadline = Some(Instant::now() + schedule::INTERVAL);
+                }
+                match session.sync(store, !due) {
                     Ok(results) => {
                         alert = results.iter().any(|outcome| outcome.result.is_err());
                         message = results

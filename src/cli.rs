@@ -43,37 +43,59 @@ impl Wizard for Console {
     }
 }
 
-pub fn run(storage: &Storage) -> Result<()> {
-    let mut ui = Console;
-    if let Some(mut session) = Session::open(storage, &mut ui)? {
-        let mut ok = true;
-        for outcome in session.sync(storage, false)? {
-            let host = &session.profile.hostname;
-            let family = outcome.family;
-            match outcome.result {
-                Ok((ip, status)) => println!("{host}  {family}  {ip}  {}", status.text()),
-                Err(e) => {
-                    eprintln!("{host}  {family}  {e}");
-                    ok = false;
-                }
+fn sync_once(session: &mut Session, storage: &Storage) -> Result<()> {
+    let mut ok = true;
+    for outcome in session.sync(storage, false)? {
+        let host = &session.profile.hostname;
+        let family = outcome.family;
+        match outcome.result {
+            Ok((ip, status)) => println!("{host}  {family}  {ip}  {}", status.text()),
+            Err(e) => {
+                eprintln!("{host}  {family}  {e}");
+                ok = false;
             }
         }
-        if !ok {
-            return Err("Some records could not be synchronized.");
+    }
+    if !ok {
+        return Err("Some records could not be synchronized.");
+    }
+    Ok(())
+}
+
+pub fn run(storage: &Storage) -> Result<()> {
+    use crate::schedule::{self, Timer};
+    let mut ui = Console;
+    let mut session = match Session::open(storage, &mut ui)? {
+        Some(mut saved) => {
+            sync_once(&mut saved, storage)?;
+            if saved.unattended {
+                return Ok(());
+            }
+            saved
         }
-    } else if let Some(session) = Session::setup(storage, &mut ui, None)? {
-        println!(
-            "{} synchronized. Vault protection: {}",
-            session.profile.hostname,
-            session.protection()
-        );
-        if !session.unattended {
-            println!("A passphrase is needed for each run on this device.");
-        } else {
-            println!("{}", crate::schedule::offer(&mut ui, &session)?);
+        None => {
+            let Some(new) = Session::setup(storage, &mut ui, None)? else {
+                println!("Cancelled. DNS and settings were left unchanged.");
+                return Ok(());
+            };
+            println!(
+                "{} synchronized. Vault protection: {}",
+                new.profile.hostname,
+                new.protection()
+            );
+            new
         }
-    } else {
-        println!("Cancelled. DNS and settings were left unchanged.");
+    };
+    let timer = schedule::offer(&mut ui, &session)?;
+    println!("{}", timer.message());
+    if matches!(timer, Timer::Session) {
+        println!("Press Ctrl+C to stop.");
+        loop {
+            std::thread::sleep(schedule::INTERVAL);
+            if let Err(error) = sync_once(&mut session, storage) {
+                eprintln!("{error}");
+            }
+        }
     }
     Ok(())
 }
