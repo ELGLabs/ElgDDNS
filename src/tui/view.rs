@@ -222,18 +222,23 @@ struct Theme {
 
 impl Theme {
     fn new(depth: Depth) -> Self {
-        let c = |rgb, basic| depth.paint(rgb, basic);
-        let ink = c(0xfff7f0, Color::White);
+        // The nearest 6x6x6 cube entries for the form and the input
+        // coincide. Reserve two dark neutral steps for the 256-color UI.
+        let c = |rgb, basic, index| match depth {
+            Depth::Indexed => Color::Indexed(index),
+            _ => depth.paint(rgb, basic),
+        };
+        let ink = c(0xfff7f0, Color::White, 231);
         Self {
-            pane: Style::new().fg(ink).bg(c(0x241847, Color::Black)),
+            pane: Style::new().fg(ink).bg(c(0x241847, Color::Black, 235)),
             ink,
-            muted: c(0xd5cdec, Color::Gray),
-            rose: c(0xffabd9, Color::LightMagenta),
-            mint: c(0xa5f6ff, Color::LightCyan),
-            edge: c(0x7953c4, Color::Blue),
-            shadow: c(0x36196e, Color::Black),
-            field: c(0x150e32, Color::Black),
-            violet: c(0x6043ef, Color::Blue),
+            muted: c(0xd5cdec, Color::Gray, 189),
+            rose: c(0xffabd9, Color::LightMagenta, 218),
+            mint: c(0xa5f6ff, Color::LightCyan, 159),
+            edge: c(0x7953c4, Color::Blue, 98),
+            shadow: c(0x36196e, Color::Black, 53),
+            field: c(0x150e32, Color::Black, 232),
+            violet: c(0x6043ef, Color::Blue, 62),
         }
     }
 }
@@ -670,6 +675,15 @@ mod tests {
             );
         }
         (ok, visible)
+    }
+
+    #[test]
+    fn indexed_palette_separates_text_fields_and_buttons() {
+        let theme = Theme::new(Depth::Indexed);
+        assert_ne!(theme.pane.bg, Some(theme.field));
+        assert_ne!(theme.pane.bg, Some(theme.violet));
+        assert_ne!(theme.ink, theme.field);
+        assert_ne!(theme.mint, theme.rose);
     }
 
     #[test]

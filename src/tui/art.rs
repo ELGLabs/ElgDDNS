@@ -8,6 +8,9 @@ mod sky;
 mod title;
 
 type Ink = u32;
+// The top byte is unused by RGB. Mark the foreground so a limited
+// terminal can reserve its pinks for the heart and banner.
+const FOREGROUND: Ink = 1 << 24;
 
 fn blend(a: Ink, b: Ink, t: f32) -> Ink {
     let t = (t.clamp(0., 1.) * 256.) as u32;
@@ -20,6 +23,7 @@ struct Canvas {
     width: i32,
     height: i32,
     pixels: Vec<Ink>,
+    layer: Ink,
 }
 
 impl Canvas {
@@ -28,6 +32,7 @@ impl Canvas {
             width: w,
             height: h,
             pixels: vec![0; (w * h) as usize],
+            layer: 0,
         }
     }
     fn rect(&mut self, x: i32, y: i32, w: i32, h: i32, color: Ink) {
@@ -38,7 +43,7 @@ impl Canvas {
         }
         for j in y.max(0)..(y + h).min(self.height) {
             let start = j * self.width;
-            self.pixels[(start + l) as usize..(start + r) as usize].fill(color);
+            self.pixels[(start + l) as usize..(start + r) as usize].fill(color | self.layer);
         }
     }
     fn at(&self, x: i32, y: i32) -> Ink {
@@ -89,7 +94,9 @@ impl Landscape {
         }
         let canvas = &mut self.working;
         canvas.pixels.copy_from_slice(&self.base.pixels);
+        canvas.layer = 0;
         sky::shimmer(canvas, tick);
+        canvas.layer = FOREGROUND;
         if banner > 0 {
             title::draw(canvas, cx, y + 1, w, banner);
         }
@@ -119,24 +126,42 @@ impl Landscape {
 
 impl Depth {
     fn pixel(self, rgb: u32) -> Color {
-        let [_, r, g, b] = rgb.to_be_bytes();
-        let basic = if r > 224 && g > 188 {
-            Color::White
-        } else if r > 222 && g < 108 {
-            Color::LightRed
-        } else if r > 210 {
-            Color::LightMagenta
-        } else if g > 165 {
-            Color::LightCyan
-        } else if r > 136 {
-            Color::Magenta
-        } else if b > 187 {
-            Color::LightBlue
-        } else if b > 92 {
-            Color::Blue
-        } else {
-            Color::Black
-        };
-        self.paint(rgb, basic)
+        if self != Depth::Basic {
+            return self.paint(rgb, Color::Reset);
+        }
+        let [layer, r, g, b] = rgb.to_be_bytes();
+        if layer == 0 {
+            return match (r, g, b) {
+                (220.., 166.., _) => Color::White,
+                (_, 160.., _) => Color::LightCyan,
+                (_, 96.., _) => Color::LightBlue,
+                (_, _, 0..=137) => Color::Black,
+                _ => Color::Blue,
+            };
+        }
+        match (r, g, b) {
+            (224.., 183.., _) => Color::White,
+            (225.., ..=102, ..=160) => Color::LightRed,
+            (199.., _, _) => Color::LightMagenta,
+            (130.., _, _) => Color::Magenta,
+            _ => Color::Black,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn limited_palette_distinguishes_the_heart_from_the_sky() {
+        let pink = 0xff9ae0;
+        assert_ne!(
+            Depth::Basic.pixel(pink),
+            Depth::Basic.pixel(pink | FOREGROUND)
+        );
+        for depth in [Depth::Rgb, Depth::Indexed] {
+            assert_eq!(depth.pixel(pink), depth.pixel(pink | FOREGROUND));
+        }
     }
 }
