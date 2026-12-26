@@ -9,6 +9,9 @@ pub type Result<T> = std::result::Result<T, &'static str>;
 pub struct Token(Zeroizing<String>);
 
 impl Token {
+    pub(crate) fn bytes(&self) -> &[u8] {
+        self.0.as_bytes()
+    }
     pub fn new(value: Zeroizing<String>) -> Result<Self> {
         // Only the bearer token alphabet. No spaces, control bytes or global keys.
         if !(20..=256).contains(&value.len())
