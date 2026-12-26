@@ -1,0 +1,64 @@
+# elgddns
+
+**Giữ tên miền Cloudflare trỏ đúng IP khi nhà mạng đổi địa chỉ.** Chạy trên máy trong mạng nhà, NAS hoặc router. Lần đầu bạn nhập tên miền và API token. Từ lần sau, `elglabs` tự kiểm tra địa chỉ rồi thoát, trừ khi bạn chọn cập nhật trong phiên hoặc chạy container nền.
+
+```sh
+./elglabs       # Thiết lập hoặc đồng bộ qua dòng lệnh
+./elglabs tui   # Mở bảng điều khiển Ratatui
+```
+
+### Cài từ mã nguồn
+
+Cần Rust ổn định và trình biên dịch C. Dự án đã được thử với Rust 1.95 trên Linux. Trên Debian hoặc Ubuntu dùng `build-essential`, `pkg-config` và `cmake`. Với bản dùng libcurl hệ thống, cài thêm `libcurl4-openssl-dev` và `ca-certificates`. Trên macOS cần Xcode Command Line Tools.
+
+```sh
+cargo build --release --locked
+cd target/release
+./elglabs tui
+```
+
+Windows dùng `.\target\release\elglabs.exe tui`. Nếu muốn bật lịch, hãy chuyển binary đến vị trí cố định trước khi chạy lần đầu. Bản CLI gọn hơn có thể build bằng `cargo build --locked --release --no-default-features`.
+
+[Hướng dẫn cho OpenWrt, Docker và danh sách nền tảng](docs/platforms.md)
+
+### Kết nối Cloudflare
+
+1. Chọn một tên riêng cho DDNS, ví dụ `home.example.com`. Zone chứa tên này phải hoạt động trên Cloudflare. Nếu dùng tên miền có dấu, nhập dạng Punycode.
+2. Trong [Cloudflare API Tokens](https://dash.cloudflare.com/profile/api-tokens), tạo một token cho thiết bị. Cấp **Zone Read** và **DNS Write** (hoặc **DNS Edit** trên một số giao diện). Giới hạn tài nguyên trong đúng zone. Không dùng Global API Key.
+3. Chạy một trong hai lệnh ở đầu trang. Nhập hostname rồi dán token vào trường ẩn. Chương trình tự tìm Zone ID và Record ID.
+4. Đọc địa chỉ và những thay đổi sắp áp dụng. Chỉ chọn `Y` khi đúng máy, đúng tên và đúng loại bản ghi. Nếu không có kho khóa hệ thống, tạo mật khẩu riêng dài ít nhất 12 ký tự để mã hóa token.
+5. Chọn có cập nhật mỗi 5 phút hay không. Tùy thiết bị, ứng dụng sẽ đề nghị bộ lập lịch hệ thống hoặc giữ phiên hiện tại mở.
+
+**Một cấu hình quản lý một hostname** với tối đa một bản ghi A và một AAAA. Dùng phím `E` trong TUI để đổi hostname hoặc thay token. Đổi cấu hình sẽ ngừng quản lý tên cũ và giữ nguyên bản ghi cũ trên Cloudflare.
+
+### Các phím trong TUI
+
+| Phím | Chức năng |
+| --- | --- |
+| `U` | Kiểm tra DNS ngay, kể cả khi IP đã có trong cache |
+| `E` | Cấu hình lại và xem trước thay đổi |
+| `S` | Đề nghị bật lịch hoặc dừng cập nhật trong phiên đang mở |
+| `F` | Chuyển giữa màu và đơn sắc ở màn hình tổng quan |
+| `Q` / `Esc` | Thoát bảng điều khiển hoặc hủy thao tác hiện tại |
+
+Giao diện dùng chữ ASCII và ô màu cho thỏ pixel, không yêu cầu font đặc biệt. Terminal có màu từ 80×24 sẽ hiện hình. Bố cục thu gọn cần ít nhất 40×14. Đặt `NO_COLOR=1` để dùng đơn sắc. Với `TERM=dumb`, ứng dụng chuyển sang nhập liệu dạng văn bản. CLI không mở giao diện khi được gọi từ lịch.
+
+### DNS thay đổi thế nào?
+
+- Với bản ghi hiện có, chỉ cập nhật IP bằng [PATCH](https://developers.cloudflare.com/api/dns/records/methods/edit/). TTL và Proxy được giữ nguyên. Lần đầu chỉ nhận quản lý những loại địa chỉ hiện có và phát hiện được trên máy.
+- Với hostname mới, ứng dụng đề xuất tạo A, AAAA hoặc cả hai theo kết nối khả dụng. **Bản ghi mới dùng DNS only và công khai IP**. TTL ở chế độ Auto.
+- Khi gặp CNAME, bản ghi cùng loại bị trùng hoặc ID đã thay đổi, ứng dụng dừng thay vì đoán. Nếu một loại IP mất kết nối, loại còn lại vẫn có thể đồng bộ. Không xóa bản ghi.
+- Khi IP không đổi, các lượt chạy theo lịch bỏ qua API quản lý DNS tối đa 6 giờ. Chỉ cập nhật cache sau khi xác nhận thành công.
+- IPv4 trên OpenWrt ưu tiên địa chỉ WAN công khai duy nhất. Các trường hợp còn lại dùng HTTPS tới [Cloudflare Trace](https://developers.cloudflare.com/fundamentals/reference/cdn-cgi-endpoint/). Đây là endpoint chẩn đoán. Nếu không đọc được IP hợp lệ, ứng dụng giữ nguyên DNS của loại IP đó.
+
+DDNS không mở cổng trên router hoặc vượt qua CGNAT. Khi dùng VPN hay nhiều đường mạng, hãy kiểm tra IP phát hiện được trước khi xác nhận.
+
+### Dữ liệu và bảo mật
+
+Thư mục `~/.elglabs/elgddns/` chứa `vault.bin` cho token và cấu hình đã mã hóa, `state.json` cho IP, ID và mốc xác minh, cùng `sync.lock` để ngăn hai lượt ghi đồng thời. Token chỉ gửi tới `api.cloudflare.com` qua HTTPS. ELGLabs không vận hành máy chủ trung gian cho ứng dụng này.
+
+Xem [cách bảo vệ kho khóa, thay token và gỡ lịch](docs/operations.md). Nếu nghi ngờ token bị lộ, [đổi token trên Cloudflare](https://developers.cloudflare.com/fundamentals/api/how-to/roll-token/) ngay.
+
+### Giấy phép
+
+Dự án dùng [GNU GPL phiên bản 3](LICENSE), mã SPDX `GPL-3.0-only`. Khi phân phối bản sửa đổi thuộc phạm vi GPL, hãy giữ giấy phép và cung cấp mã nguồn tương ứng theo các điều khoản của GPL. [FAQ của GNU](https://www.gnu.org/licenses/gpl-faq.html#GPLRequireSourcePostedPublic) giải thích việc sử dụng riêng và phân phối lại.
