@@ -103,10 +103,11 @@ pub fn publishable(ip: IpAddr) -> bool {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, serde::Deserialize)]
 pub struct Record {
     pub id: String,
     pub name: String,
+    #[serde(rename = "type")]
     pub kind: String,
     pub content: String,
 }
