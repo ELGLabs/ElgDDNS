@@ -125,7 +125,7 @@ impl Session {
         if previous.is_some() {
             preview.push("Replaces local settings. No DNS records will be deleted.".into());
         }
-        if !ui.confirm("Apply and save encrypted settings?", &preview)? {
+        if !ui.confirm("Apply DNS and encrypt settings?", &preview)? {
             return Ok(None);
         }
         let lock = storage.lock()?;

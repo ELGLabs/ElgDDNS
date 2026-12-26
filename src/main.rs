@@ -1,5 +1,7 @@
 mod app;
 mod cli;
+#[cfg(feature = "tui")]
+mod tui;
 
 use elgddns::storage::Storage;
 use std::{env, process::ExitCode};
@@ -15,7 +17,14 @@ fn main() -> ExitCode {
         }
     };
     let result = if tui {
-        Err("TUI unavailable in this build. Run elglabs for CLI setup.")
+        #[cfg(feature = "tui")]
+        {
+            tui::run()
+        }
+        #[cfg(not(feature = "tui"))]
+        {
+            Err("TUI unavailable in this build. Run elglabs for CLI setup.")
+        }
     } else {
         Storage::home().and_then(|storage| cli::run(&storage))
     };
