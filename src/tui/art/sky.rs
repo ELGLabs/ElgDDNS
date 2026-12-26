@@ -130,7 +130,7 @@ pub(super) fn shimmer(img: &mut Canvas, tick: u32) {
     for i in 1..(w * h / 80).clamp(9, 130) {
         let x = noise(i as u32 * 3) % w;
         let y = noise(i as u32 * 3 + 1) % (h * 49 / 100).max(1);
-        let t = (tick % 26 + i as u32 * 7) % 26;
+        let t = (tick % 24 + i as u32 * 7) % 24;
         let light = if t < 7 {
             0.76
         } else if t < 14 {
@@ -145,6 +145,22 @@ pub(super) fn shimmer(img: &mut Canvas, tick: u32) {
             img.rect(x - 1, y, 3, 1, glow);
             img.rect(x, y - 1, 1, 3, glow);
             img.rect(x, y, 1, 1, 0xfff3db);
+        }
+    }
+    // A single shooting star crosses the open sky above the controls.
+    let flight = tick % 96;
+    if w >= 96 && h >= 56 && (5..21).contains(&flight) {
+        let frame = flight as i32 - 5;
+        let len = (h / 6).clamp(8, 23);
+        let x = w * 9 / 10 - frame * len / 6;
+        let y = 2 + frame * len / 24;
+        let glow = (15 - frame).min(4) as f32 / 4.;
+        for i in 0..len {
+            let (x, y) = (x + i, y - i / 4);
+            if x < w && y >= 0 {
+                let amount = glow * (len - i) as f32 / len as f32;
+                img.rect(x, y, 1, 1, blend(img.at(x, y), 0xffcee6, amount));
+            }
         }
     }
     for i in 1..w / 9 {

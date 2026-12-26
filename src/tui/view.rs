@@ -113,12 +113,26 @@ struct Layout {
 }
 
 impl Layout {
+    fn padding(width: u16) -> u16 {
+        if width >= 44 { 4 } else { 3 }
+    }
+
     fn new(size: Rect, page: &Page<'_>, depth: Depth) -> Self {
         let (w, h) = (size.width, size.height);
         let mut hero = Rect::default();
         let mut panel;
         let review = page.section == "REVIEW";
-        let wide = w >= 79 && h >= 21 && depth != Depth::Mono && !review;
+        let side_width = (w / 2 - w / 32).clamp(39, 82);
+        let full_width = (w - 4).min(86);
+        let review_rows = |width| {
+            let cols = usize::from(width - 2 * Self::padding(width));
+            page.lines
+                .iter()
+                .map(|s| wrap(s, cols).count())
+                .sum::<usize>()
+        };
+        let wide =
+            w >= 79 && h >= 21 && depth != Depth::Mono && (!review || review_rows(side_width) <= 7);
         let tall = h >= 36 && w >= 54 && !review && depth != Depth::Mono;
         let roomy = h >= 30 && w >= 98;
         let mut height = if page.field.is_some() {
@@ -133,24 +147,34 @@ impl Layout {
             15
         };
         if review {
-            height = if h > 25 { 23 } else { h.saturating_sub(3) };
+            // Short confirmations can stay next to the artwork. Give long
+            // hostnames and IPv6 changes the full available reading width.
+            let rows = review_rows(if wide { side_width } else { full_width });
+            height = if rows <= 7 {
+                if roomy { 18 } else { 15 }
+            } else {
+                rows.saturating_add(13).min(usize::from(h)) as u16
+            };
         }
         height = height.min(h - 3);
         if wide {
             let gutter = (w / 24).clamp(2, 12);
-            let width = (w / 2 - w / 32).clamp(39, 82);
-            let right = (w - width - gutter).min(w / 2 + h / 3);
-            let left = (w - right - width).min(gutter);
+            let width = side_width;
+            // Keep the form next to the artwork on panoramic monitors.
+            // Growing the gap indefinitely would strand them on either side.
+            let art_w = (w - width - gutter * 2).min((h.saturating_mul(5) / 2).clamp(62, 206));
+            let left = (w - width - art_w) / 2;
+            let right = left + art_w;
             panel = Rect::new(right, (h - height) / 2, width, height);
-            let art_h = (h - 6).min(right - left - 1);
-            hero = Rect::new(left, (h - art_h) / 2, right - left - 1, art_h);
+            let art_h = (h - 6).min(art_w - 1).min(112);
+            hero = Rect::new(left, (h - art_h) / 2, art_w - 1, art_h);
         } else if tall {
             let width = (w - 8).min(72);
             height = height.min(h - 18);
             panel = Rect::new((w - width) / 2, h - height - 3, width, height);
             hero = Rect::new(2, 2, w - 4, panel.y - 2);
         } else {
-            let width = (w - 4).min(86);
+            let width = full_width;
             panel = Rect::new((w - width) / 2, (h - height) / 2, width, height);
         }
         panel.x += size.x;
@@ -507,11 +531,11 @@ impl Painter<'_> {
     fn contents(&mut self, page: &Page<'_>, scroll: usize) -> (bool, usize) {
         let t = &self.theme;
         let r = self.layout.panel;
-        let pad = if r.width >= 44 { 4 } else { 3 };
+        let pad = Layout::padding(r.width);
         let left = r.x + pad;
         let width = r.width - pad * 2;
         let airy = r.height >= 18;
-        let button_height = if self.layout.roomy && r.height >= 21 {
+        let button_height = if self.layout.roomy && r.height >= 18 {
             3
         } else {
             1
@@ -607,19 +631,18 @@ impl Painter<'_> {
         (fits || page.field.is_some(), overflow)
     }
 }
-fn wrap(mut text: &str, width: usize) -> Vec<&str> {
-    let mut lines = Vec::new();
-    while text.len() > width {
-        let limit = text.floor_char_boundary(width);
-        let cut = text[..limit].rfind(' ').filter(|n| *n > 0).unwrap_or(limit);
-        if cut == 0 {
-            break;
+fn wrap(text: &str, width: usize) -> impl Iterator<Item = &str> {
+    let mut rest = Some(text);
+    std::iter::from_fn(move || {
+        let text = rest.take()?;
+        let limit = text.floor_char_boundary(width.min(text.len()));
+        if limit == 0 || limit == text.len() {
+            return Some(text);
         }
-        lines.push(&text[..cut]);
-        text = text[cut..].trim_start();
-    }
-    lines.push(text);
-    lines
+        let cut = text[..limit].rfind(' ').filter(|n| *n > 0).unwrap_or(limit);
+        rest = Some(text[cut..].trim_start());
+        Some(&text[..cut])
+    })
 }
 
 #[cfg(test)]
@@ -733,6 +756,46 @@ mod tests {
     }
 
     #[test]
+    fn panoramic_layout_keeps_both_halves_together() {
+        let page = Page {
+            section: "CONNECT",
+            title: "Hostname",
+            lines: &[],
+            field: Some(""),
+            alert: false,
+        };
+        for (w, h) in [(80, 24), (144, 38), (240, 80), (320, 24), (640, 200)] {
+            let l = Layout::new(Rect::new(0, 0, w, h), &page, Depth::Rgb);
+            assert!(l.hero.x.abs_diff(w - l.panel.right()) <= 1);
+            assert_eq!(l.panel.x, l.hero.right() + 1);
+            assert!(l.hero.width < 206 && l.hero.height <= 112);
+        }
+    }
+
+    #[test]
+    fn long_reviews_grow_before_hiding_the_confirm_button() {
+        let area = Rect::new(0, 0, 120, 34);
+        let mut page = Page {
+            section: "REVIEW",
+            title: "Apply DNS and encrypt settings?",
+            lines: &["Create A 1.1.1.1 (DNS only, public)".into()],
+            field: None,
+            alert: true,
+        };
+        let short = Layout::new(area, &page, Depth::Rgb);
+        assert!(!short.hero.is_empty());
+        let long = vec!["Update AAAA 2001:db8::1 -> 2001:db8::2".to_string(); 11];
+        page.lines = &long;
+        let expanded = Layout::new(area, &page, Depth::Rgb);
+        assert!(expanded.hero.is_empty());
+        assert!(expanded.panel.width > short.panel.width);
+        let mut buf = Buffer::empty(area);
+        let mut pointer = Pointer::default();
+        assert!(Visual::default().draw(&mut buf, area, Depth::Rgb, &page, false, &mut pointer));
+        assert!(pointer.hits.iter().any(|h| h.key == KeyCode::Char('y')));
+    }
+
+    #[test]
     fn animation_only_changes_the_scene_and_never_the_form() {
         let area = Rect::new(0, 0, 124, 38);
         let page = Page {
@@ -753,7 +816,7 @@ mod tests {
         ui.draw(&mut first, area, Depth::Rgb, &page, false, &mut pointer);
         assert!(first.content.iter().any(|cell| cell.symbol() == "▀"));
         let hits = pointer.hits.clone();
-        for tick in [1, 9, 21, 34, 50, 99, 160] {
+        for tick in [1, 9, 21, 34, 50, 99, 160, u32::MAX] {
             let mut buf = Buffer::empty(area);
             ui.tick = tick;
             ui.draw(&mut buf, area, Depth::Rgb, &page, false, &mut pointer);
@@ -769,6 +832,10 @@ mod tests {
                 );
             }
         }
+        let mut looped = Buffer::empty(area);
+        ui.tick = 96;
+        ui.draw(&mut looped, area, Depth::Rgb, &page, false, &mut pointer);
+        assert!(first.diff(&looped).is_empty());
     }
 
     #[test]

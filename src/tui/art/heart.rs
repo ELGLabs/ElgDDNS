@@ -76,9 +76,9 @@ impl Face {
 }
 
 pub(super) fn draw(img: &mut Canvas, cx: i32, cy: i32, size: i32, tick: u32, busy: bool) {
-    let phase = (tick % 480) as f32 * std::f32::consts::TAU / 48.;
+    let phase = (tick % 96) as f32 * std::f32::consts::TAU / 48.;
     let nod = phase.sin();
-    let turn = 0.44 + 0.13 * (phase * 0.6).sin();
+    let turn = 0.44 + 0.13 * (phase * 0.5).sin();
     let w = ((size as f32 * turn.cos()).round() as i32).max(10);
     let h = (size * 81 / 100).max(10);
     let length = (size as f32 * turn.sin() * 0.38).round() as i32;
@@ -89,8 +89,8 @@ pub(super) fn draw(img: &mut Canvas, cx: i32, cy: i32, size: i32, tick: u32, bus
     let face = Face {
         w,
         h,
-        blink: matches!(tick % 41, 34 | 35) || (busy && tick % 16 < 2),
-        glint: ((tick % 64) as i32 - 8) * w / 14,
+        blink: matches!(tick % 96, 34 | 35 | 76 | 77) || (busy && tick % 16 < 2),
+        glint: ((tick % 48) as i32 - 8) * w / 14,
     };
     let sy = cy + size / 2 + 1;
     for i in 0..3 {

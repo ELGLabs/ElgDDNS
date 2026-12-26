@@ -15,7 +15,7 @@ fn blend(a: Ink, b: Ink, t: f32) -> Ink {
     (channel(16) << 16) | (channel(8) << 8) | channel(0)
 }
 
-#[derive(Clone, Default)]
+#[derive(Default)]
 struct Canvas {
     width: i32,
     height: i32,
@@ -84,10 +84,11 @@ impl Landscape {
         if self.scene != scene {
             self.scene = scene;
             self.base = Canvas::new(cols, rows);
+            self.working = Canvas::new(cols, rows);
             sky::backdrop(&mut self.base, cx, w);
         }
-        self.working.clone_from(&self.base);
         let canvas = &mut self.working;
+        canvas.pixels.copy_from_slice(&self.base.pixels);
         sky::shimmer(canvas, tick);
         if banner > 0 {
             title::draw(canvas, cx, y + 1, w, banner);
