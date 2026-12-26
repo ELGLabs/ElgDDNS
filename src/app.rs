@@ -13,6 +13,13 @@ use zeroize::Zeroizing;
 
 pub trait Wizard {
     fn ask(&mut self, label: &'static str, hint: &str, secret: bool) -> Result<Zeroizing<String>>;
+    fn unlock(&mut self) -> Result<Zeroizing<String>> {
+        self.ask(
+            "Vault passphrase",
+            "Unlock the local vault to continue.",
+            true,
+        )
+    }
     fn confirm(&mut self, title: &str, lines: &[String]) -> Result<bool>;
     fn progress(&mut self, message: &str) -> Result<()>;
 }
@@ -46,7 +53,9 @@ fn save_cache(lock: &Guard<'_>, state: &State) -> Result<()> {
 }
 
 fn create_key(ui: &mut impl Wizard) -> Result<Key> {
-    if let Some(key) = Key::native()? {
+    if !crate::container::active()
+        && let Some(key) = Key::native()?
+    {
         return Ok(key);
     }
     let pass = ui.ask(
@@ -71,14 +80,8 @@ impl Session {
         let Some(stored) = storage.read(Item::Vault)? else {
             return Ok(None);
         };
-        let (key, token, profile) = Key::open(&stored, || {
-            ui.ask(
-                "Vault passphrase",
-                "Unlock the local vault to continue.",
-                true,
-            )
-        })?;
-        let unattended = key.cache_for_boot();
+        let (key, token, profile) = Key::open(&stored, || ui.unlock())?;
+        let unattended = !crate::container::active() && key.cache_for_boot();
         let state = read_cache(storage)?;
         Ok(Some(Self {
             key: Arc::new(key),
@@ -142,7 +145,7 @@ impl Session {
         lock.save(Item::Vault, &stored)
             .map_err(|_| "DNS applied, but saving the vault failed. Check your storage.")?;
         save_cache(&lock, &state)?;
-        let unattended = key.cache_for_boot();
+        let unattended = !crate::container::active() && key.cache_for_boot();
         Ok(Some(Self {
             key,
             token,

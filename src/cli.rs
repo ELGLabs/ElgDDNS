@@ -29,6 +29,18 @@ impl Wizard for Console {
         Ok(Zeroizing::new(line.trim().to_owned()))
     }
 
+    fn unlock(&mut self) -> Result<Zeroizing<String>> {
+        if crate::container::active() && !io::stdin().is_terminal() {
+            crate::container::unlock()
+        } else {
+            self.ask(
+                "Vault passphrase",
+                "Unlock the local vault to continue.",
+                true,
+            )
+        }
+    }
+
     fn confirm(&mut self, title: &str, lines: &[String]) -> Result<bool> {
         for line in lines {
             println!("  {line}");
@@ -65,8 +77,17 @@ fn sync_once(session: &mut Session, storage: &Storage) -> Result<()> {
 pub fn run(storage: &Storage) -> Result<()> {
     use crate::schedule::{self, Timer};
     let mut ui = Console;
+    let headless = crate::container::active() && !io::stdin().is_terminal();
     let mut session = match Session::open(storage, &mut ui)? {
         Some(mut saved) => {
+            if headless {
+                loop {
+                    if let Err(error) = sync_once(&mut saved, storage) {
+                        eprintln!("{error}");
+                    }
+                    std::thread::sleep(schedule::INTERVAL);
+                }
+            }
             sync_once(&mut saved, storage)?;
             if saved.unattended {
                 return Ok(());
@@ -74,6 +95,11 @@ pub fn run(storage: &Storage) -> Result<()> {
             saved
         }
         None => {
+            if headless {
+                return Err(
+                    "Run this image with -it and a persistent data volume to complete setup first.",
+                );
+            }
             let Some(new) = Session::setup(storage, &mut ui, None)? else {
                 println!("Cancelled. DNS and settings were left unchanged.");
                 return Ok(());

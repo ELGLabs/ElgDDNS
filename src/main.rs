@@ -1,5 +1,6 @@
 mod app;
 mod cli;
+mod container;
 mod schedule;
 #[cfg(feature = "tui")]
 mod tui;
