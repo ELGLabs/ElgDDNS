@@ -2,6 +2,7 @@
 # Build a dynamic musl binary. Install libcurl and CA certificates from the
 # firmware's own feed on the router. No host or router settings are changed.
 set -euo pipefail
+cpu=24kc
 case ${1:-} in
   mips)
     board=ath79/generic
@@ -9,7 +10,11 @@ case ${1:-} in
   mipsel)
     board=ramips/mt76x8
     sha=b256506e94602344da1f62f852a0c87320f25e0693941d2edc3d68b5c80f706c ;;
-  *) echo 'Usage: packaging/openwrt/build.sh mips|mipsel [lite]' >&2; exit 2 ;;
+  mips64)
+    board=malta/be64
+    cpu=mips64r2_64
+    sha=ea5d59bcbcca12dac8783b7a44755efd6ed0209379d18806d2f08638d65922d9 ;;
+  *) echo 'Usage: packaging/openwrt/build.sh mips|mipsel|mips64 [lite]' >&2; exit 2 ;;
 esac
 features=()
 case ${2:-} in
@@ -19,6 +24,7 @@ case ${2:-} in
 esac
 arch=$1
 target=$arch-unknown-linux-musl
+if [[ $arch == mips64 ]]; then target=mips64-openwrt-linux-musl; fi
 tool=$arch-openwrt-linux-musl
 nightly=${RUST_NIGHTLY:-nightly-2026-12-26}
 cd "$(dirname "$0")/../.."
@@ -39,7 +45,7 @@ fetch() {
     printf '%s  %s\n' "$digest" "$file" | sha256sum -c -
 }
 fetch "https://downloads.openwrt.org/releases/25.12.0/targets/$board/$archive" "$root/$archive" "$sha"
-tc=$root/toolchain-${arch}_24kc_gcc-14.3.0_musl
+tc=$root/toolchain-${arch}_${cpu}_gcc-14.3.0_musl
 if ! test -x "$tc/bin/$tool-gcc"; then
     tar --zstd -C "$root" -xf "$root/$archive" --strip-components=1
 fi
