@@ -7,6 +7,8 @@
 ./elglabs tui   # Mở bảng điều khiển Ratatui
 ```
 
+![TUI elgddns trên terminal 124×36 với trái tim pixel 3D, hoàng hôn tím và bước nhập tên miền](docs/tui.gif)
+
 ### Cài từ mã nguồn
 
 Cần Rust ổn định và trình biên dịch C. Dự án đã được thử với Rust 1.95 trên Linux. Trên Debian hoặc Ubuntu dùng `build-essential`, `pkg-config` và `cmake`. Với bản dùng libcurl hệ thống, cài thêm `libcurl4-openssl-dev` và `ca-certificates`. Trên macOS cần Xcode Command Line Tools.
@@ -31,17 +33,27 @@ Windows dùng `.\target\release\elglabs.exe tui`. Nếu muốn bật lịch, hã
 
 **Một cấu hình quản lý một hostname** với tối đa một bản ghi A và một AAAA. Dùng phím `E` trong TUI để đổi hostname hoặc thay token. Đổi cấu hình sẽ ngừng quản lý tên cũ và giữ nguyên bản ghi cũ trên Cloudflare.
 
-### Các phím trong TUI
+### Dùng chuột và bàn phím trong TUI
+
+**Bấm nút để thao tác.** TUI nhận chuột ngay khi mở nếu terminal hỗ trợ. Kéo chuột qua nút sẽ hủy cú bấm. Để sao chép, nhấn `F2`, bôi đen như bình thường rồi nhấn `F2` lần nữa để trả chuột cho TUI. Một số terminal vẫn cho phép giữ `Shift` để chọn văn bản.
 
 | Phím | Chức năng |
 | --- | --- |
+| `F2` | Chuyển giữa thao tác bằng chuột và chọn văn bản |
+| `F3` | Tạm dừng hoặc bật lại chuyển động |
+| `F4` | Đổi giữa pixel mịn và ô màu ASCII khi font hiển thị sai |
+| `↑` / `↓` hoặc con lăn | Cuộn khi nội dung dài hơn khung |
 | `U` | Kiểm tra DNS ngay, kể cả khi IP đã có trong cache |
 | `E` | Cấu hình lại và xem trước thay đổi |
 | `S` | Đề nghị bật lịch hoặc dừng cập nhật trong phiên đang mở |
 | `F` | Chuyển giữa màu và đơn sắc ở màn hình tổng quan |
 | `Q` / `Esc` | Thoát bảng điều khiển hoặc hủy thao tác hiện tại |
 
-Giao diện dùng chữ ASCII và ô màu cho thỏ pixel, không yêu cầu font đặc biệt. Terminal có màu từ 80×24 sẽ hiện hình. Bố cục thu gọn cần ít nhất 40×14. Đặt `NO_COLOR=1` để dùng đơn sắc. Với `TERM=dumb`, ứng dụng chuyển sang nhập liệu dạng văn bản. CLI không mở giao diện khi được gọi từ lịch.
+**Kích thước.** Từ 80×24, terminal màu có thể hiện hình cạnh biểu mẫu. Cửa sổ hẹp và cao sẽ xếp hình phía trên. Bố cục thu gọn cần tối thiểu 40×14. Nếu chưa hiện đủ các thay đổi DNS, hãy phóng to cửa sổ để xác nhận.
+
+**Màu và chuyển động.** TUI chọn chế độ hiển thị theo khả năng màu, loại terminal và thiết lập UTF-8. Ứng dụng không thể kiểm tra trực tiếp từng ký tự trong font. Dùng `F4` khi thấy ô vuông hoặc nét đứt. Đặt `NO_MOTION=1` để bắt đầu với cảnh tĩnh hoặc `NO_COLOR=1` để dùng đơn sắc. Với `TERM=dumb`, ứng dụng chuyển sang nhập liệu văn bản.
+
+Hiệu ứng chạy tối đa 8 khung hình/giây, giảm còn 4 qua SSH và 2,5 trên MIPS. Chuyển động dừng khi chọn văn bản hoặc khi terminal báo mất tiêu điểm. CLI và các lượt chạy theo lịch không vẽ giao diện.
 
 ### DNS thay đổi thế nào?
 
