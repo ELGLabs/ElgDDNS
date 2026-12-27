@@ -172,5 +172,78 @@ fn missing_ipv6_does_not_block_ipv4_or_delete_aaaa() {
     assert_eq!(results[0].result.unwrap().1, Status::Updated);
     assert!(results[1].result.is_err());
     assert_eq!(api.writes.get(), 1);
-    assert_eq!(state.get("AAAA").unwrap().verified, 1);
+    assert_eq!(state.get("zone", "AAAA").unwrap().verified, 1);
+}
+
+#[test]
+fn shared_addresses_are_lazy_and_cache_failures_only_for_this_run() {
+    let reads = Cell::new(0);
+    let detect = shared_lookup(|family| {
+        reads.set(reads.get() + 1);
+        match family {
+            Family::V4 => lookup(family),
+            Family::V6 => Err("offline"),
+        }
+    });
+    assert_eq!(reads.get(), 0);
+    for _ in 0..16 {
+        assert_eq!(detect(Family::V4), lookup(Family::V4));
+    }
+    assert_eq!(reads.get(), 1);
+    for _ in 0..16 {
+        assert_eq!(detect(Family::V6), Err("offline"));
+    }
+    assert_eq!(reads.get(), 2);
+    assert!(shared_lookup(lookup)(Family::V6).is_ok());
+}
+
+#[test]
+fn legacy_cache_is_bound_once_then_scoped_by_zone() {
+    let first = Profile {
+        hostname: "home.example.com".into(),
+        zone: "zone-one".into(),
+        targets: vec![Target {
+            family: Family::V4,
+            id: "same-id".into(),
+        }],
+    };
+    let second = Profile {
+        hostname: "example.net".into(),
+        zone: "zone-two".into(),
+        ..first.clone()
+    };
+    let mut state: State = serde_json::from_str(
+        r#"{"entries":[{"id":"same-id","ip":"1.1.1.1","verified":22}],"last_background":20}"#,
+    )
+    .unwrap();
+    let mut ambiguous = state.clone();
+    ambiguous.bind([&first, &second].into_iter());
+    assert!(ambiguous.entries.is_empty());
+    state.bind([&first].into_iter());
+    assert_eq!(state.last_background, Some(20));
+    let ip = lookup(Family::V4).unwrap();
+    assert!(state.fresh(&first.zone, "same-id", ip, 24));
+    assert!(!state.fresh(&second.zone, "same-id", ip, 24));
+    state.verify(&second.zone, "same-id", ip, 44);
+    state.bind([&first, &second].into_iter());
+    assert_eq!(state.get(&first.zone, "same-id").unwrap().verified, 22);
+    assert_eq!(state.get(&second.zone, "same-id").unwrap().verified, 44);
+    let json = serde_json::to_string(&state).unwrap();
+    assert!(!json.contains("zone-") && !json.contains("example."));
+    state.bind([&second].into_iter());
+    assert!(state.get(&first.zone, "same-id").is_none());
+    assert_eq!(state.entries.len(), 1);
+}
+
+#[test]
+fn stale_second_preview_stops_the_entire_batch_before_writes() {
+    let api = Fake::default();
+    let first = Draft::inspect(&api, host(), lookup).unwrap();
+    let mut second = Draft::inspect(&api, "nas.example.com".parse().unwrap(), lookup).unwrap();
+    second.changes[0].1 = Change::Keep("deleted".into());
+    assert!(matches!(
+        Draft::confirm_all(vec![first, second], &api, 1),
+        Err(CHANGED)
+    ));
+    assert_eq!(api.writes.get(), 0);
 }

@@ -4,8 +4,9 @@ use crate::{
     dns::{Change, Family, Host, plan},
     http::Result,
 };
+use pbkdf2::sha2::{Digest, Sha256};
 use serde::{Deserialize, Serialize};
-use std::net::IpAddr;
+use std::{cell::OnceCell, net::IpAddr};
 
 pub const RECHECK_SECS: u64 = 6 * 60 * 60;
 const CHANGED: &str = "DNS changed during setup. Review the new values and try again.";
@@ -57,8 +58,25 @@ impl Status {
 }
 
 pub struct Outcome {
+    pub hostname: String,
     pub family: Family,
     pub result: Result<(IpAddr, Status)>,
+}
+
+/// All names in one run see the same WAN address (or the same lookup
+/// failure). Skip families that no selected record needs.
+pub fn shared_lookup(
+    lookup: impl Fn(Family) -> Result<IpAddr>,
+) -> impl Fn(Family) -> Result<IpAddr> {
+    let v4 = OnceCell::new();
+    let v6 = OnceCell::new();
+    move |family| {
+        let cell = match family {
+            Family::V4 => &v4,
+            Family::V6 => &v6,
+        };
+        *cell.get_or_init(|| lookup(family))
+    }
 }
 
 pub struct Draft {
@@ -101,19 +119,53 @@ impl Draft {
         })
     }
 
-    pub fn confirm(self, api: &impl Provider, now: u64) -> Result<(Profile, State)> {
+    fn validate(&self, api: &impl Provider) -> Result<()> {
         let current = api.records(&self.zone, &self.host)?;
         for (ip, change) in &self.changes {
             if plan(&self.host, *ip, &current, None)? != *change {
                 return Err(CHANGED);
             }
         }
+        Ok(())
+    }
+
+    /// Recheck the full approved batch before the first Cloudflare write.
+    /// Remote updates are separate requests and cannot be rolled back safely.
+    pub fn confirm_all(
+        drafts: Vec<Self>,
+        api: &impl Provider,
+        now: u64,
+    ) -> Result<(Vec<Profile>, State)> {
+        for draft in &drafts {
+            draft.validate(api)?;
+        }
+        let mut profiles = Vec::with_capacity(drafts.len());
+        let mut state = State::default();
+        for draft in drafts {
+            let profile = draft.apply(api, now, &mut state).map_err(|error| {
+                if profiles.is_empty() {
+                    error
+                } else {
+                    "Some names were applied. Local settings unchanged. Review DNS and retry."
+                }
+            })?;
+            profiles.push(profile);
+        }
+        Ok((profiles, state))
+    }
+
+    pub fn confirm(self, api: &impl Provider, now: u64) -> Result<(Profile, State)> {
+        self.validate(api)?;
+        let mut state = State::default();
+        Ok((self.apply(api, now, &mut state)?, state))
+    }
+
+    fn apply(self, api: &impl Provider, now: u64, state: &mut State) -> Result<Profile> {
         let mut profile = Profile {
             hostname: self.host.as_str().to_owned(),
             zone: self.zone,
             targets: vec![],
         };
-        let mut state = State::default();
         for (ip, change) in self.changes {
             let id = api
                 .apply(&profile.zone, &self.host, ip, &change)
@@ -124,27 +176,66 @@ impl Draft {
                         "One record was saved, but another failed. Review DNS and run setup again."
                     }
                 })?;
+            state.verify(&profile.zone, &id, ip, now);
             profile.targets.push(Target {
                 family: Family::of(ip),
-                id: id.clone(),
-            });
-            state.entries.push(Entry {
                 id,
-                ip,
-                verified: now,
             });
         }
-        Ok((profile, state))
+        Ok(profile)
     }
 }
 
 impl State {
-    pub fn get(&self, id: &str) -> Option<&Entry> {
+    // Scope the cache without putting hostnames or zone IDs in state.json.
+    fn key(zone: &str, id: &str) -> String {
+        let digest = Sha256::new()
+            .chain_update(zone)
+            .chain_update([0])
+            .chain_update(id)
+            .finalize();
+        use std::fmt::Write;
+        let mut key = String::with_capacity(64);
+        for byte in digest {
+            write!(key, "{byte:02x}").unwrap();
+        }
+        key
+    }
+
+    /// The old cache stored plain record IDs for just one hostname.
+    /// Only map those IDs while there is exactly one original profile.
+    pub fn bind<'a>(&mut self, profiles: impl Iterator<Item = &'a Profile> + Clone) {
+        let single = profiles.clone().count() == 1;
+        let mut entries = Vec::new();
+        for profile in profiles {
+            for target in &profile.targets {
+                let key = Self::key(&profile.zone, &target.id);
+                if let Some(index) = self.entries.iter().position(|e| {
+                    (e.id == key || (single && e.id == target.id))
+                        && Family::of(e.ip) == target.family
+                }) {
+                    let mut entry = self.entries.swap_remove(index);
+                    entry.id = key;
+                    entries.push(entry);
+                }
+            }
+        }
+        self.entries = entries;
+    }
+
+    pub fn get(&self, zone: &str, id: &str) -> Option<&Entry> {
+        let id = Self::key(zone, id);
         self.entries.iter().find(|entry| entry.id == id)
     }
 
-    fn fresh(&self, id: &str, ip: IpAddr, now: u64) -> bool {
-        self.get(id).is_some_and(|entry| {
+    fn verify(&mut self, zone: &str, id: &str, ip: IpAddr, verified: u64) {
+        let id = Self::key(zone, id);
+        self.entries.retain(|entry| entry.id != id);
+        self.entries.push(Entry { id, ip, verified });
+    }
+
+    fn fresh(&self, zone: &str, id: &str, ip: IpAddr, now: u64) -> bool {
+        self.get(zone, id).is_some_and(|entry| {
             entry.ip == ip
                 && now
                     .checked_sub(entry.verified)
@@ -172,7 +263,7 @@ pub fn reconcile(
             if Family::of(ip) != target.family || !crate::dns::publishable(ip) {
                 return Err("Invalid public address. DNS left unchanged.");
             }
-            if !force && state.fresh(&target.id, ip, now) {
+            if !force && state.fresh(&profile.zone, &target.id, ip, now) {
                 return Ok((ip, Status::Cached));
             }
             let records = snapshot
@@ -188,15 +279,11 @@ pub fn reconcile(
                 }
                 Change::Create => return Err(CHANGED),
             };
-            state.entries.retain(|entry| entry.id != target.id);
-            state.entries.push(Entry {
-                id: target.id.clone(),
-                ip,
-                verified: now,
-            });
+            state.verify(&profile.zone, &target.id, ip, now);
             Ok((ip, status))
         })();
         outcomes.push(Outcome {
+            hostname: profile.hostname.clone(),
             family: target.family,
             result,
         });

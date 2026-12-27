@@ -430,7 +430,7 @@ fn dashboard(
                 },
             );
             for target in &session.profile.targets {
-                match session.state.get(&target.id) {
+                match session.state.get(&session.profile.zone, &target.id) {
                     Some(e) => {
                         lines.push(format!("{:<5}  {}", target.family.kind(), e.ip));
                         lines.push(format!("DNS verified {}", age(e.verified, current)));
@@ -456,7 +456,7 @@ fn dashboard(
             Wake::Deadline => {
                 refresh = Instant::now() + Duration::from_secs(5);
                 (timer_state, timer_text) = timer_info(store);
-                if let Ok(state) = crate::app::read_cache(store) {
+                if let Ok(state) = crate::app::read_cache(store, &session.profile) {
                     if state.last_background != session.state.last_background && !alert {
                         message.clear();
                     }

@@ -60,7 +60,7 @@ impl Wizard for Console {
 fn sync_once(session: &mut Session, storage: &Storage, kind: SyncKind) -> Result<()> {
     let mut ok = true;
     for outcome in session.sync(storage, kind)? {
-        let host = &session.profile.hostname;
+        let host = &outcome.hostname;
         let family = outcome.family;
         match outcome.result {
             Ok((ip, status)) => println!("{host}  {family}  {ip}  {}", status.text()),

@@ -61,11 +61,13 @@ pub fn now() -> u64 {
         .as_secs()
 }
 
-pub(crate) fn read_cache(storage: &Storage) -> Result<State> {
-    Ok(storage
+pub(crate) fn read_cache(storage: &Storage, profile: &Profile) -> Result<State> {
+    let mut state: State = storage
         .read(Item::State)?
         .and_then(|s| serde_json::from_slice(&s).ok())
-        .unwrap_or_default())
+        .unwrap_or_default();
+    state.bind(std::iter::once(profile));
+    Ok(state)
 }
 
 fn save_cache(lock: &Guard<'_>, state: &State) -> Result<()> {
@@ -104,7 +106,7 @@ impl Session {
         let (key, token, profile) = Key::open(&stored, || ui.unlock())?;
         let unattended =
             !crate::container::active() && !crate::container::service() && key.cache_for_boot();
-        let state = read_cache(storage)?;
+        let state = read_cache(storage, &profile)?;
         Ok(Some(Self {
             key: Arc::new(key),
             token,
@@ -214,7 +216,7 @@ impl Session {
         if self.changed(storage)? {
             return Err("Settings changed. Reopen elgddns.");
         }
-        self.state = read_cache(storage)?;
+        self.state = read_cache(storage, &self.profile)?;
         let results = reconcile(
             &Cloudflare::new(&self.token),
             &self.profile,
