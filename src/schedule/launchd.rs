@@ -1,4 +1,4 @@
-use super::{CONFLICT, FAILED, Mode, Result, command, files};
+use super::{CONFLICT, FAILED, Mode, Result, command, files, old_command};
 
 const CTL: &str = "/bin/launchctl";
 fn domain() -> String {
@@ -37,20 +37,26 @@ fn path() -> Result<std::path::PathBuf> {
         .join("Library/LaunchAgents/org.elglabs.elgddns.plist"))
 }
 
-fn existing(exe: &str) -> Result<Option<String>> {
-    let old = files::contents(&path()?)?;
-    if let Some(text) = &old
-        && text != &plist(exe, true)
-        && text != &plist(exe, false)
-    {
-        return Err(CONFLICT);
+fn legacy_job(text: &str, exe: &str) -> Result<bool> {
+    let previous = old_command(exe);
+    for name in [Some(exe), previous.as_deref()].into_iter().flatten() {
+        if text == plist(name, false) {
+            return Ok(false);
+        }
+        if text == plist(name, true) {
+            return Ok(true);
+        }
     }
-    Ok(old)
+    Err(CONFLICT)
 }
 
 pub(super) fn select(exe: &str) -> Result<(Mode, bool)> {
-    let old = existing(exe)?;
-    let legacy = old.as_deref() == Some(plist(exe, true).as_str());
+    let old = files::contents(&path()?)?;
+    let legacy = old
+        .as_deref()
+        .map(|text| legacy_job(text, exe))
+        .transpose()?
+        .unwrap_or(false);
     if old.is_some() || command(CTL, &["print", &domain()]).is_ok() {
         Ok((Mode::Launchd, legacy))
     } else {
@@ -64,7 +70,10 @@ pub(super) fn configure(mode: Mode, exe: &str, enable: bool) -> Result<()> {
     }
     let path = path()?;
     let filename = path.to_str().ok_or(FAILED)?;
-    let old = existing(exe)?;
+    let old = files::contents(&path)?;
+    if let Some(text) = &old {
+        legacy_job(text, exe)?;
+    }
     let domain = domain();
     let job = format!("{domain}/org.elglabs.elgddns");
     let loaded = command(CTL, &["print", &job]).is_ok();
@@ -93,6 +102,27 @@ pub(super) fn configure(mode: Mode, exe: &str, enable: bool) -> Result<()> {
         return Err(FAILED);
     }
     Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn accepts_only_matching_launch_agents_after_rename() {
+    let exe = "/Applications/Foo & Bar/elgddns";
+    for legacy in [true, false] {
+        for name in [exe, "/Applications/Foo & Bar/elglabs"] {
+            let text = plist(name, legacy);
+            assert_eq!(legacy_job(&text, exe), Ok(legacy));
+            assert_eq!(legacy_job(&text, "/another/elgddns"), Err(CONFLICT));
+            assert_eq!(legacy_job(&format!("{text}edited"), exe), Err(CONFLICT));
+        }
+    }
+    assert_eq!(
+        legacy_job(
+            &plist("/Applications/Foo & Bar/elglabs", false),
+            "/Applications/Foo & Bar/custom"
+        ),
+        Err(CONFLICT)
+    );
 }
 
 #[cfg(test)]

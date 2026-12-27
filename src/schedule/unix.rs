@@ -1,4 +1,4 @@
-use super::{BAD_PATH, CONFLICT, FAILED, Mode, Result, command, files};
+use super::{BAD_PATH, CONFLICT, FAILED, Mode, Result, command, files, old_command};
 use std::{
     io::Write,
     path::{Path, PathBuf},
@@ -97,17 +97,26 @@ fn unit_dir() -> Result<PathBuf> {
     Ok(config.join("systemd/user"))
 }
 
-fn unit_state(dir: &Path, exe: &str) -> Result<Option<bool>> {
+fn unit_state(dir: &Path, exe: &str) -> Result<Option<(bool, String)>> {
     let old_service = files::contents(&dir.join("elgddns.service"))?;
     let old_timer = files::contents(&dir.join("elgddns.timer"))?;
-    match (old_service.as_deref(), old_timer.as_deref()) {
-        (None, None) => Ok(None),
-        (Some(s), Some(TIMER)) if s == service(exe)? => Ok(Some(false)),
-        (Some(s), Some(OLD_TIMER)) if s == service(exe)?.replace(" --scheduled\n", "\n") => {
-            Ok(Some(true))
+    let (saved, legacy) = match (old_service, old_timer.as_deref()) {
+        (None, None) => return Ok(None),
+        (Some(s), Some(TIMER)) => (s, false),
+        (Some(s), Some(OLD_TIMER)) => (s, true),
+        _ => return Err(CONFLICT),
+    };
+    let previous = old_command(exe);
+    for name in [Some(exe), previous.as_deref()].into_iter().flatten() {
+        let mut expected = service(name)?;
+        if legacy {
+            expected = expected.replace(" --scheduled\n", "\n");
         }
-        _ => Err(CONFLICT),
+        if saved == expected {
+            return Ok(Some((legacy, saved)));
+        }
     }
+    Err(CONFLICT)
 }
 
 fn timer(exe: &str, enable: bool) -> Result<()> {
@@ -120,15 +129,11 @@ fn timer(exe: &str, enable: bool) -> Result<()> {
     let unit = dir.join("elgddns.service");
     let timer = dir.join("elgddns.timer");
     let payload = service(exe)?;
-    let old_payload = payload.replace(" --scheduled\n", "\n");
-    let from = state.map(|old| {
-        if old {
-            old_payload.as_str()
-        } else {
-            payload.as_str()
-        }
-    });
-    let from_timer = state.map(|old| if old { OLD_TIMER } else { TIMER });
+    // Rollback must restore the exact previous path as well as the timer.
+    let from = state.as_ref().map(|(_, saved)| saved.as_str());
+    let from_timer = state
+        .as_ref()
+        .map(|(old, _)| if *old { OLD_TIMER } else { TIMER });
     let to = enable.then_some(payload.as_str());
     let to_timer = enable.then_some(TIMER);
     if !enable {
@@ -143,7 +148,7 @@ fn timer(exe: &str, enable: bool) -> Result<()> {
         command(ctl, &["--user", "daemon-reload"])?;
         if enable {
             command(ctl, &["--user", "enable", "--now", "elgddns.timer"])?;
-            if state == Some(true) {
+            if from_timer == Some(OLD_TIMER) {
                 command(ctl, &["--user", "restart", "elgddns.timer"])?;
             }
             command(ctl, &["--user", "is-active", "--quiet", "elgddns.timer"])?;
@@ -170,11 +175,14 @@ fn cron_state(text: &str, exe: &str) -> Result<Option<bool>> {
     if entries.next().is_some() {
         return Err(CONFLICT);
     }
-    if line == format!("* * * * * '{exe}' --scheduled >/dev/null 2>&1 {TAG}") {
-        return Ok(Some(false));
-    }
-    if line == format!("*/5 * * * * '{exe}' >/dev/null 2>&1 {TAG}") {
-        return Ok(Some(true));
+    let previous = old_command(exe);
+    for name in [Some(exe), previous.as_deref()].into_iter().flatten() {
+        if line == format!("* * * * * '{name}' --scheduled >/dev/null 2>&1 {TAG}") {
+            return Ok(Some(false));
+        }
+        if line == format!("*/5 * * * * '{name}' >/dev/null 2>&1 {TAG}") {
+            return Ok(Some(true));
+        }
     }
     Err(CONFLICT)
 }
@@ -184,10 +192,12 @@ fn edit(existing: &str, exe: &str, enable: bool) -> Result<Option<String>> {
         return Err(BAD_PATH);
     }
     let state = cron_state(existing, exe)?;
-    if (enable && state == Some(false)) || (!enable && state.is_none()) {
+    let task = format!("* * * * * '{exe}' --scheduled >/dev/null 2>&1 {TAG}\n");
+    if (enable && existing.lines().any(|line| line == task.trim_end()))
+        || (!enable && state.is_none())
+    {
         return Ok(None);
     }
-    let task = format!("* * * * * '{exe}' --scheduled >/dev/null 2>&1 {TAG}\n");
     let mut result = String::new();
     for line in existing.split_inclusive('\n') {
         if line.trim_end_matches(['\r', '\n']).ends_with(TAG) {
@@ -267,7 +277,7 @@ pub(super) fn select(exe: &str) -> Result<(Mode, bool)> {
     if let Some(old) = tagged {
         return Ok((Mode::Cron, old));
     }
-    if let Some(old) = units {
+    if let Some((old, _)) = units {
         return Ok((Mode::Systemd, old));
     }
     let use_cron = cron.is_some() && cron_running();
@@ -309,6 +319,16 @@ mod tests {
         );
         let old = format!("{existing}\n*/5 * * * * '{exe}' >/dev/null 2>&1 {TAG}\n");
         assert_eq!(edit(&old, exe, true).unwrap().unwrap(), job);
+        for before in [&old, &job] {
+            let previous = before.replace("/elgddns'", "/elglabs'");
+            assert_eq!(edit(&previous, exe, true).unwrap().unwrap(), job);
+            assert_eq!(
+                edit(&previous, exe, false).unwrap().unwrap(),
+                format!("{existing}\n")
+            );
+            assert!(edit(&previous, "/another/elgddns", true).is_err());
+            assert!(edit(&previous.replace("2>&1", "2>&2"), exe, true).is_err());
+        }
         assert!(edit(&job, "/other", false).is_err());
         assert!(edit(&format!("{job}{old}"), exe, true).is_err());
         for name in ["bad%path", "bad'path", "bad\npath"] {
@@ -330,9 +350,11 @@ mod tests {
             (OLD_TIMER, svc.replace(" --scheduled\n", "\n"), true),
         ] {
             std::fs::write(root.join("elgddns.timer"), timer).unwrap();
-            std::fs::write(root.join("elgddns.service"), body).unwrap();
-            assert_eq!(unit_state(root, exe).unwrap(), Some(old));
-            assert!(unit_state(root, "/another").is_err());
+            for content in [body.clone(), body.replace("/elgddns", "/elglabs")] {
+                std::fs::write(root.join("elgddns.service"), &content).unwrap();
+                assert_eq!(unit_state(root, exe).unwrap(), Some((old, content)));
+                assert!(unit_state(root, "/another/elgddns").is_err());
+            }
         }
     }
 }

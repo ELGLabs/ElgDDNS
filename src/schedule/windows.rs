@@ -1,6 +1,6 @@
 //! Use the scheduler's structured task definition instead of parsing localized
 //! schtasks output. The program path is data, never part of the script.
-use super::{BAD_PATH, CONFLICT, FAILED, Mode, Result};
+use super::{BAD_PATH, CONFLICT, FAILED, Mode, Result, old_command};
 use std::{
     os::windows::process::CommandExt,
     process::{Command, Stdio},
@@ -20,11 +20,14 @@ try {
         if ($_.Exception.HResult -ne -2147024894 -and $_.Exception.InnerException.HResult -ne -2147024894) { throw }
     }
     $legacy = $false
+    $renamed = $false
     if ($task) {
         $def = $task.Definition
         $action = $def.Actions.Item(1)
         $trigger = $def.Triggers.Item(1)
-        if ($def.Actions.Count -ne 1 -or $action.Type -ne 0 -or $action.Path.Trim('"') -ne $exe -or
+        $path = $action.Path.Trim('"')
+        $renamed = $env:ELGDDNS_OLD_JOB_PATH -and $path -eq $env:ELGDDNS_OLD_JOB_PATH
+        if ($def.Actions.Count -ne 1 -or $action.Type -ne 0 -or ($path -ne $exe -and !$renamed) -or
             $def.Triggers.Count -ne 1 -or $def.Principal.LogonType -ne 3) { exit 3 }
         $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
         if ($def.Principal.UserId -notin @($identity.User.Value, $identity.Name, $env:USERNAME)) { exit 3 }
@@ -36,7 +39,16 @@ try {
         'probe' { if ($legacy) {exit 5}; exit 0 }
         'stop' { if ($task) { $folder.DeleteTask($name,0) }; exit 0 }
         'install' {
-            if ($task -and !$legacy) { $task.Enabled = $true; exit 0 }
+            if ($task -and !$legacy) {
+                if ($renamed) {
+                    $action.Path = $exe
+                    $def.Settings.Enabled = $true
+                    $null = $folder.RegisterTaskDefinition($name,$def,4,$def.Principal.UserId,$null,3)
+                } else {
+                    $task.Enabled = $true
+                }
+                exit 0
+            }
             $def = $svc.NewTask(0)
             $def.RegistrationInfo.Description = $tag
             $def.Principal.UserId = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
@@ -70,6 +82,7 @@ fn task(exe: &str, action: &str) -> Result<bool> {
     let status = Command::new(tool)
         .args(["-NoProfile", "-NonInteractive", "-Command", TASK])
         .env("ELGDDNS_JOB_PATH", exe)
+        .env("ELGDDNS_OLD_JOB_PATH", old_command(exe).unwrap_or_default())
         .env("ELGDDNS_JOB_ACTION", action)
         .creation_flags(0x08000000)
         .stdin(Stdio::null())

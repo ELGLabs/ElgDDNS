@@ -30,6 +30,20 @@ const BAD_PATH: &str = "Move elgddns to a permanent path without special charact
 
 const CONFLICT: &str = "A different or edited job already exists. It was left untouched.";
 
+// On the next confirmed edit, accept only the old command in the same
+// directory. Keep each backend's checks for job ownership in place.
+fn old_command(exe: &str) -> Option<String> {
+    let path = std::path::Path::new(exe);
+    let suffix = std::env::consts::EXE_SUFFIX;
+    if path.file_name()?.to_str()? != format!("elgddns{suffix}") {
+        return None;
+    }
+    path.with_file_name(format!("elglabs{suffix}"))
+        .into_os_string()
+        .into_string()
+        .ok()
+}
+
 #[cfg(unix)]
 fn command(program: &str, args: &[&str]) -> Result<()> {
     let status = Command::new(program)
