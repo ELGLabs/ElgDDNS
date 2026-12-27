@@ -26,6 +26,10 @@ pub struct Profile {
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct State {
     pub entries: Vec<Entry>,
+    /// Completion time of the last successful automatic sync. Manual
+    /// checks never update it. Older caches do not have this field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_background: Option<u64>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]

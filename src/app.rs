@@ -44,6 +44,16 @@ pub struct Session {
     pub unattended: bool,
 }
 
+/// One-off CLI runs can reuse the cache. Every due background run checks
+/// the provider, even if the WAN address has not changed.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum SyncKind {
+    Once,
+    Background,
+    #[cfg(feature = "tui")]
+    Manual,
+}
+
 pub fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -170,9 +180,9 @@ impl Session {
         }))
     }
 
-    pub fn sync(&mut self, storage: &Storage, force: bool) -> Result<Vec<Outcome>> {
+    pub fn sync(&mut self, storage: &Storage, kind: SyncKind) -> Result<Vec<Outcome>> {
         let lock = storage.lock()?;
-        self.sync_locked(storage, &lock, force)
+        self.sync_locked(storage, &lock, kind)
     }
 
     pub fn worker(storage: &Storage, previous: Option<&Session>) -> Result<Self> {
@@ -199,7 +209,7 @@ impl Session {
         &mut self,
         storage: &Storage,
         lock: &Guard<'_>,
-        force: bool,
+        kind: SyncKind,
     ) -> Result<Vec<Outcome>> {
         if self.changed(storage)? {
             return Err("Settings changed. Reopen elglabs.");
@@ -211,8 +221,14 @@ impl Session {
             &mut self.state,
             public_ip,
             now(),
-            force,
+            kind != SyncKind::Once,
         )?;
+        if kind == SyncKind::Background
+            && !results.is_empty()
+            && results.iter().all(|o| o.result.is_ok())
+        {
+            self.state.last_background = Some(now());
+        }
         if results
             .iter()
             .any(|o| matches!(o.result, Ok((_, Status::Updated | Status::Verified))))

@@ -172,6 +172,7 @@ def exercise(exe, home):
     data = terminal(exe, home, [unlock, no])
     assert b"Unchanged" in data
     assert (profile / "state.json").stat().st_mtime_ns == stamp
+    assert "last_background" not in json.loads((profile / "state.json").read_text())
 
     ip.write_text("1.0.0.1")
     data = terminal(exe, home, [unlock, no])
@@ -194,6 +195,7 @@ def exercise(exe, home):
     screen = final_screen(data)
     assert "home.example.com" in screen and "1.0.0.1" in screen
     assert "Last verified" in screen and "A  Verified" in screen
+    assert "last_background" not in json.loads((profile / "state.json").read_text())
     assert data.count(b"\x1b[?1006h") == 2
     assert data.count(b"\x1b[?1006l") == 2
     assert data.index(b"WORKING") < data.index(b"HD pixels") < data.index(b"Verified")
@@ -307,6 +309,34 @@ def exercise_headless(exe, home):
     run("--scheduled")
     assert json.loads(config.read_text())["success"]
     assert json.loads(record.read_text())["content"] == "8.8.8.8"
+    # An unchanged WAN address must not hide a stale DNS record. A good
+    # check advances verification without PATCH, a failed read never does.
+    cache = profile / "state.json"
+    saved = json.loads(cache.read_text())
+    saved["entries"][0]["verified"] = int(time.time()) - 600
+    saved.pop("last_background", None)  # Simulate an older state.json.
+    cache.write_text(json.dumps(saved))
+    stamp = record.stat().st_mtime_ns
+    write("launchd", 1, 0)
+    run("--scheduled")
+    assert json.loads(cache.read_text())["entries"][0]["verified"] > saved["entries"][0]["verified"]
+    assert json.loads(cache.read_text())["last_background"] >= json.loads(config.read_text())["last_attempt"]
+    assert record.stat().st_mtime_ns == stamp
+    changed = json.loads(record.read_text())
+    changed["content"] = "1.1.1.1"
+    record.write_text(json.dumps(changed))
+    write("cron", 90, 0)
+    run("--scheduled")
+    assert json.loads(record.read_text())["content"] == "8.8.8.8"
+    verified = cache.read_bytes()
+    record.unlink()
+    write("cron", 90, 0)
+    run("--scheduled", expected=1)
+    assert not record.exists()
+    assert not json.loads(config.read_text())["success"]
+    assert cache.read_bytes() == verified
+    changed["content"] = "8.8.8.8"
+    record.write_text(json.dumps(changed))
     ip.write_text("1.0.0.1")
     before = config.read_bytes()
     run("--scheduled")

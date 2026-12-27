@@ -92,6 +92,38 @@ fn respects_cache_expiry_and_clock_rollback() {
 }
 
 #[test]
+fn due_checks_share_one_dns_read_and_repair_drift_with_a_stable_ip() {
+    let api = Fake::default();
+    api.existing
+        .replace(vec!["1.1.1.1", "2606:4700:4700::1111"]);
+    let (profile, mut state) = Draft::inspect(&api, host(), lookup)
+        .unwrap()
+        .confirm(&api, 1)
+        .unwrap();
+    api.reads.set(0);
+    for minute in 1..=10 {
+        let at = 1 + minute * 60;
+        let results = reconcile(&api, &profile, &mut state, lookup, at, true).unwrap();
+        assert_eq!(results.len(), 2);
+        assert!(
+            results
+                .iter()
+                .all(|o| matches!(o.result, Ok((_, Status::Verified))))
+        );
+        assert!(state.entries.iter().all(|e| e.verified == at));
+        assert_eq!(api.reads.get(), minute as usize);
+        assert_eq!(api.writes.get(), 0);
+    }
+    // The router still has the same IP, but the zone no longer matches it.
+    api.existing.borrow_mut()[0] = "1.0.0.1";
+    let results = reconcile(&api, &profile, &mut state, lookup, 661, true).unwrap();
+    assert_eq!(results[0].result.unwrap().1, Status::Updated);
+    assert_eq!(results[1].result.unwrap().1, Status::Verified);
+    assert_eq!(api.reads.get(), 11);
+    assert_eq!(api.writes.get(), 1);
+}
+
+#[test]
 fn failed_writes_leave_cache_untouched_and_retry() {
     let api = Fake::default();
     api.existing.borrow_mut().push("1.1.1.1");

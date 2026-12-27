@@ -4,7 +4,7 @@ mod pointer;
 mod settings;
 mod view;
 
-use crate::app::{Session, Wizard, now};
+use crate::app::{Session, SyncKind, Wizard, now};
 use crate::schedule;
 use crossterm::{
     cursor::Show,
@@ -486,7 +486,9 @@ fn dashboard(
                 }
             },
             KeyCode::Char('u' | 'U') => {
-                match screen.working("Checking Cloudflare...", || session.sync(store, true)) {
+                match screen.working("Checking Cloudflare...", || {
+                    session.sync(store, SyncKind::Manual)
+                }) {
                     Ok(results) => {
                         alert = results.iter().any(|outcome| outcome.result.is_err());
                         message = results

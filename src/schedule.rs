@@ -4,7 +4,7 @@ mod files;
 mod plan;
 pub(crate) mod worker;
 
-use crate::app::{Session, Wizard, now};
+use crate::app::{Session, SyncKind, Wizard, now};
 use elgddns::{
     http::Result,
     storage::{Guard, Storage},
@@ -108,7 +108,8 @@ pub fn scheduled(store: &Storage) -> Result<()> {
         return Ok(());
     }
     let started = now();
-    let result = crate::cli::unattended(store).and_then(|mut s| s.sync_locked(store, &lock, false));
+    let result = crate::cli::unattended(store)
+        .and_then(|mut s| s.sync_locked(store, &lock, SyncKind::Background));
     record(plan, &lock, started, &result)?;
     if result?.iter().any(|outcome| outcome.result.is_err()) {
         return Err("One or more background checks failed.");

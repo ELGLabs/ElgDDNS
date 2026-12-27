@@ -2,7 +2,7 @@
 //! The child receives a vault key on an anonymous pipe, acknowledges that
 //! it has opened the vault, and owns a process lock until it exits.
 use super::{Mode, Plan};
-use crate::app::{Session, now};
+use crate::app::{Session, SyncKind, now};
 use elgddns::{http::Result, storage::Storage};
 use std::{
     io::{IsTerminal, Read, Write},
@@ -135,7 +135,7 @@ pub(crate) fn run(store: &Storage) -> Result<()> {
         if session.changed(store)? {
             session = Session::worker(store, Some(&session))?;
         }
-        let result = session.sync_locked(store, &guard, false);
+        let result = session.sync_locked(store, &guard, SyncKind::Background);
         super::record(plan, &guard, started, &result)?;
     }
 }

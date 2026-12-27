@@ -1,4 +1,4 @@
-use crate::app::{Session, Wizard};
+use crate::app::{Session, SyncKind, Wizard};
 use crossterm::{
     event::{self, Event, KeyCode, KeyEventKind, KeyModifiers},
     terminal,
@@ -57,9 +57,9 @@ impl Wizard for Console {
     }
 }
 
-fn sync_once(session: &mut Session, storage: &Storage) -> Result<()> {
+fn sync_once(session: &mut Session, storage: &Storage, kind: SyncKind) -> Result<()> {
     let mut ok = true;
-    for outcome in session.sync(storage, false)? {
+    for outcome in session.sync(storage, kind)? {
         let host = &session.profile.hostname;
         let family = outcome.family;
         match outcome.result {
@@ -93,7 +93,7 @@ fn service(store: &Storage) -> Result<()> {
         if session.changed(store)? {
             session = unattended(store)?;
         }
-        if let Err(error) = sync_once(&mut session, store) {
+        if let Err(error) = sync_once(&mut session, store, SyncKind::Background) {
             eprintln!("{error}");
         }
         std::thread::sleep(
@@ -115,7 +115,7 @@ pub fn run(storage: &Storage) -> Result<()> {
     let mut sync_error = None;
     let session = match Session::open(storage, &mut ui)? {
         Some(mut saved) => {
-            let result = sync_once(&mut saved, storage);
+            let result = sync_once(&mut saved, storage, SyncKind::Once);
             if !interactive {
                 return result;
             }
