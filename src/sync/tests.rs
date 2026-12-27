@@ -268,3 +268,57 @@ fn a_failed_background_check_cannot_be_hidden_by_a_recent_cache_hit() {
     assert_eq!(items[0].result.unwrap().1, Status::Verified);
     assert!(state.failed.is_empty());
 }
+
+#[test]
+fn editing_credentials_keeps_a_temporarily_unreachable_family() {
+    let api = Fake::default();
+    api.existing
+        .replace(vec!["1.1.1.1", "2606:4700:4700::1111"]);
+    let (previous, mut state) = Draft::inspect(&api, host(), lookup)
+        .unwrap()
+        .confirm(&api, 10)
+        .unwrap();
+    let offline = |family| match family {
+        Family::V4 => lookup(family),
+        Family::V6 => Err("offline"),
+    };
+    let draft = Draft::inspect_edit(&api, host(), offline, Some(&previous)).unwrap();
+    assert_eq!(draft.changes.len(), 1);
+    assert_eq!(draft.deferred[0].family, Family::V6);
+    let (updated, fresh) = draft.confirm(&api, 20).unwrap();
+    state.merge(fresh);
+    state.bind([&updated].into_iter());
+    assert_eq!(updated.targets.len(), 2);
+    assert_eq!(state.get("zone", "A").unwrap().verified, 20);
+    assert_eq!(state.get("zone", "AAAA").unwrap().verified, 10);
+    assert!(state.failed("zone", "AAAA"));
+    let outcomes = reconcile(&api, &updated, &mut state, lookup, 30, false).unwrap();
+    assert_eq!(outcomes[0].result.unwrap().1, Status::Cached);
+    assert_eq!(outcomes[1].result.unwrap().1, Status::Verified);
+    assert!(state.failed.is_empty());
+    assert_eq!(api.writes.get(), 0);
+
+    let unavailable = |_| Err("offline");
+    let draft = Draft::inspect_edit(&api, host(), unavailable, Some(&updated)).unwrap();
+    assert_eq!(draft.deferred.len(), 2);
+    api.existing.borrow_mut().pop();
+    assert!(draft.confirm(&api, 40).is_err());
+    assert_eq!(api.writes.get(), 0);
+}
+
+#[test]
+fn deferred_records_cannot_move_to_another_zone_or_change_identity() {
+    let api = Fake::default();
+    api.existing.borrow_mut().push("2606:4700:4700::1111");
+    let (mut previous, _) = Draft::inspect(&api, host(), lookup)
+        .unwrap()
+        .confirm(&api, 10)
+        .unwrap();
+    let offline = |_| Err("offline");
+    previous.zone = "other".into();
+    assert!(Draft::inspect_edit(&api, host(), offline, Some(&previous)).is_err());
+    previous.zone = "zone".into();
+    previous.targets[0].id = "replaced".into();
+    assert!(Draft::inspect_edit(&api, host(), offline, Some(&previous)).is_err());
+    assert!(Draft::inspect(&api, host(), offline).is_err());
+}

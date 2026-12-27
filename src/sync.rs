@@ -87,6 +87,7 @@ pub struct Draft {
     pub host: Host,
     zone: String,
     pub changes: Vec<(IpAddr, Change)>,
+    pub deferred: Vec<Target>,
 }
 
 impl Draft {
@@ -95,36 +96,61 @@ impl Draft {
         host: Host,
         lookup: impl Fn(Family) -> Result<IpAddr>,
     ) -> Result<Self> {
+        Self::inspect_edit(api, host, lookup, None)
+    }
+
+    pub fn inspect_edit(
+        api: &impl Provider,
+        host: Host,
+        lookup: impl Fn(Family) -> Result<IpAddr>,
+        previous: Option<&Profile>,
+    ) -> Result<Self> {
         let zone = api.zone(&host)?;
         let records = api.records(&zone, &host)?;
+        let previous = previous.filter(|p| p.hostname == host.as_str() && p.zone == zone);
         let has_ip = records
             .iter()
             .any(|r| matches!(r.kind.as_str(), "A" | "AAAA"));
         let mut changes = Vec::new();
+        let mut deferred = Vec::new();
         for family in [Family::V4, Family::V6] {
             // Existing sites keep their current address families. Never add an
             // AAAA next to an A just because this client has IPv6 connectivity.
             if has_ip && !records.iter().any(|r| r.kind == family.kind()) {
                 continue;
             }
-            let Ok(ip) = lookup(family) else { continue };
+            let Ok(ip) = lookup(family) else {
+                // A token edit during an outage must not unmanage a known
+                // record or adopt a replacement without a visible review.
+                if let Some(target) =
+                    previous.and_then(|p| p.targets.iter().find(|t| t.family == family))
+                {
+                    check_deferred(&records, target)?;
+                    deferred.push(target.clone());
+                }
+                continue;
+            };
             if Family::of(ip) != family {
                 return Err("Unexpected public IP family.");
             }
             changes.push((ip, plan(&host, ip, &records, None)?));
         }
-        if changes.is_empty() {
+        if changes.is_empty() && deferred.is_empty() {
             return Err("No matching public IP found. Check your network and DNS record types.");
         }
         Ok(Self {
             host,
             zone,
             changes,
+            deferred,
         })
     }
 
     fn validate(&self, api: &impl Provider) -> Result<()> {
         let current = api.records(&self.zone, &self.host)?;
+        for target in &self.deferred {
+            check_deferred(&current, target)?;
+        }
         for (ip, change) in &self.changes {
             if plan(&self.host, *ip, &current, None)? != *change {
                 return Err(CHANGED);
@@ -186,11 +212,42 @@ impl Draft {
                 id,
             });
         }
+        for target in self.deferred {
+            state.failed.push(State::key(&profile.zone, &target.id));
+            profile.targets.push(target);
+        }
+        profile.targets.sort_by_key(|t| t.family == Family::V6);
         Ok(profile)
     }
 }
 
+fn check_deferred(records: &[crate::dns::Record], target: &Target) -> Result<()> {
+    let mut matching = records.iter().filter(|r| r.kind == target.family.kind());
+    if matching.next().is_none_or(|r| r.id != target.id)
+        || matching.next().is_some()
+        || records.iter().any(|r| r.kind == "CNAME")
+    {
+        return Err(CHANGED);
+    }
+    Ok(())
+}
+
 impl State {
+    /// Keep the last verified address of deferred records. Updated records
+    /// replace their cached values and clear any earlier failure flags.
+    pub fn merge(&mut self, fresh: Self) {
+        for entry in fresh.entries {
+            self.entries.retain(|old| old.id != entry.id);
+            self.failed.retain(|key| *key != entry.id);
+            self.entries.push(entry);
+        }
+        for id in fresh.failed {
+            if !self.failed.contains(&id) {
+                self.failed.push(id);
+            }
+        }
+    }
+
     // Scope the cache without putting hostnames or zone IDs in state.json.
     fn key(zone: &str, id: &str) -> String {
         let digest = Sha256::new()

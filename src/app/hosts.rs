@@ -60,6 +60,12 @@ fn review(
                 Change::Keep(_) => format!("Keep   {family} {ip}"),
             });
         }
+        for target in &draft.deferred {
+            lines.push(format!(
+                "Keep   {} (IP unavailable, retry next sync)",
+                target.family
+            ));
+        }
         if let Some(old) = replacing
             && old != draft.host.as_str()
         {
@@ -143,7 +149,9 @@ fn connect(
     let mut drafts = Vec::with_capacity(names.len());
     for host in names {
         let message = format!("Checking {} with Cloudflare...", host.as_str());
-        let draft = ui.working(&message, || Draft::inspect(&api, host, &lookup))?;
+        let draft = ui.working(&message, || {
+            Draft::inspect_edit(&api, host, &lookup, replace.map(|i| &existing[i].profile))
+        })?;
         drafts.push(draft);
     }
     let upgrading = existing.len() == 1 && replace.is_none();
@@ -207,7 +215,6 @@ impl Session {
         if action != HostAction::Add {
             hosts.remove(index);
         }
-        state.bind(hosts.iter().map(|h| &h.profile));
         state.last_background = None;
         if let Some((drafts, token)) = batch {
             key.check_capacity(hosts.len() + drafts.len())?;
@@ -222,8 +229,9 @@ impl Session {
                     token: Arc::clone(&token),
                 }),
             );
-            state.entries.extend(fresh.entries);
+            state.merge(fresh);
         }
+        state.bind(hosts.iter().map(|h| &h.profile));
         let stored = key.seal(&hosts)?;
         lock.save(Item::Vault, &stored).map_err(|_| {
             if action == HostAction::Remove {

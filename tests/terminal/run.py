@@ -329,6 +329,26 @@ def exercise_names(exe, home):
     assert json.loads(vault.read_bytes())["header"]["version"] == 1
     assert len(json.loads(cache.read_text())["entries"]) == 1
     assert b"Keep one hostname" in terminal(exe, home, [unlock, remove], expected=1)
+    # Enroll an existing AAAA alongside an A and another IPv4-only zone.
+    # A token edit while IPv6 is down must keep the original AAAA ID.
+    (home / "ipv6-record").touch()
+    online = home / "v6-online"
+    online.touch()
+    terminal(exe, home, [unlock, edit, (hostname, b"\r"), (token, b"\r"), yes,
+                         add, (hostname, b"example.net\r"), (token, b"\r"), yes, DONE])
+    before = json.loads(cache.read_text())
+    assert len(before["entries"]) == 3
+    v6 = next(e for e in before["entries"] if ":" in e["ip"])
+    online.unlink()
+    data = terminal(exe, home, [unlock, edit, (number, b"1\r"), (hostname, b"\r"),
+                               (token, TOKEN + b"\r"), yes, DONE], expected=1)
+    assert b"Keep   AAAA (IP unavailable, retry next sync)" in data
+    saved = json.loads(cache.read_text())
+    assert v6 in saved["entries"] and saved["failed"] == [v6["id"]]
+    online.touch()
+    data = terminal(exe, home, [unlock, DONE])
+    assert b"AAAA  2606:4700:4700::1111  Verified" in data
+    assert "failed" not in json.loads(cache.read_text())
     print("Multiple zones, token isolation, partial failure, edit and local removal passed.")
 
 

@@ -73,7 +73,12 @@ impl Transport for Https<'_> {
             match req.method {
                 "GET" if filename.exists() => {
                     let item: Value = serde_json::from_slice(&fs::read(filename).unwrap()).unwrap();
-                    json!([item])
+                    let mut records = vec![item];
+                    if host == "home.example.com" && dir.join("ipv6-record").exists() {
+                        records.push(json!({"id":"dddddddddddddddddddddddddddddddd","name":host,
+                            "type":"AAAA","content":"2606:4700:4700::1111"}));
+                    }
+                    json!(records)
                 }
                 "GET" => json!([]),
                 "POST" | "PATCH" => {
@@ -103,6 +108,9 @@ pub(super) fn trace(family: Family) -> Result<Vec<u8>> {
         .unwrap();
     writeln!(log, "{family}").unwrap();
     if family == Family::V6 {
+        if home.join("v6-online").exists() {
+            return Ok(b"ip=2606:4700:4700::1111\n".to_vec());
+        }
         return Err("offline");
     }
     if home.join("slow").exists() {
