@@ -66,7 +66,17 @@ def terminal(exe, home, steps, tui=False, expected=0, hangup=False):
         for prompt, answer in steps:
             start = len(data)
             until = time.monotonic() + 15
-            while prompt not in data[start:]:
+            while True:
+                if isinstance(prompt, str):
+                    # A repaint can leave some characters unchanged. Look
+                    # for the resulting text on screen, not one PTY write.
+                    try:
+                        if prompt in final_screen(data):
+                            break
+                    except UnicodeDecodeError:
+                        pass  # The last UTF-8 glyph is still in flight.
+                elif prompt in data[start:]:
+                    break
                 if time.monotonic() > until:
                     raise RuntimeError(f"Timed out waiting for {prompt!r}")
                 if not select.select([fd], [], [], 0.2)[0]:
@@ -74,7 +84,10 @@ def terminal(exe, home, steps, tui=False, expected=0, hangup=False):
                 chunk = os.read(fd, 10000)
                 assert chunk, "Unexpected terminal exit"
                 data += chunk
-            os.write(fd, answer)
+            if callable(answer):
+                answer()
+            else:
+                os.write(fd, answer)
         if hangup:
             # Close the PTY master while the dashboard is still in the
             # foreground. A normal Q would instead restore the terminal.
@@ -317,8 +330,17 @@ def exercise_headless(exe, home):
     saved.pop("last_background", None)  # Simulate an older state.json.
     cache.write_text(json.dumps(saved))
     stamp = record.stat().st_mtime_ns
-    write("launchd", 1, 0)
-    run("--scheduled")
+    write("launchd", 1, int(time.time()) - 65)
+    # Leave the overview open while a separate scheduled invocation checks
+    # a stable address. The UI must refresh both timestamps on its own.
+    data = terminal(exe, home, [
+        (b"Vault passphrase", PASSWORD + b"\r"),
+        ("DNS verified 10 min ago", lambda: run("--scheduled")),
+        ("Last auto sync", b"q"),
+    ], tui=True)
+    screen = final_screen(data)
+    assert "DNS verified" in screen and "10 min ago" not in screen
+    assert "Closing the UI keeps the timer on." in screen
     assert json.loads(cache.read_text())["entries"][0]["verified"] > saved["entries"][0]["verified"]
     assert json.loads(cache.read_text())["last_background"] >= json.loads(config.read_text())["last_attempt"]
     assert record.stat().st_mtime_ns == stamp
