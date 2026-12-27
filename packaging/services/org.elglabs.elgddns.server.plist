@@ -5,7 +5,7 @@
     <key>Label</key><string>org.elglabs.elgddns.server</string>
     <key>UserName</key><string>elgddns</string>
     <key>ProgramArguments</key>
-    <array><string>/usr/local/bin/elglabs</string></array>
+    <array><string>/usr/local/bin/elgddns</string></array>
     <key>EnvironmentVariables</key>
     <dict>
         <key>HOME</key><string>/var/lib/elgddns</string>

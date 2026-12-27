@@ -25,8 +25,8 @@ mod native;
 #[path = "schedule/unix.rs"]
 mod native;
 
-const FAILED: &str = "Scheduler unavailable. DNS settings are saved. Run elglabs manually.";
-const BAD_PATH: &str = "Move elglabs to a permanent path without special characters first.";
+const FAILED: &str = "Scheduler unavailable. DNS settings are saved. Run elgddns manually.";
+const BAD_PATH: &str = "Move elgddns to a permanent path without special characters first.";
 
 const CONFLICT: &str = "A different or edited job already exists. It was left untouched.";
 

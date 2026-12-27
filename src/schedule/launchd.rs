@@ -98,7 +98,7 @@ pub(super) fn configure(mode: Mode, exe: &str, enable: bool) -> Result<()> {
 #[cfg(test)]
 #[test]
 fn plist_escapes_paths_and_passes_native_validation() {
-    let text = plist("/Applications/Foo & Bar <test>/elglabs", false);
+    let text = plist("/Applications/Foo & Bar <test>/elgddns", false);
     assert!(text.contains("Foo &amp; Bar &lt;test&gt;"));
     assert!(text.contains("<string>--scheduled</string>"));
     assert!(text.contains("<integer>60</integer>"));

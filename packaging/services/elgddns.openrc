@@ -1,6 +1,6 @@
 #!/sbin/openrc-run
 description="ElgDDNS Cloudflare Dynamic DNS"
-command="/usr/local/bin/elglabs"
+command="/usr/local/bin/elgddns"
 command_user="elgddns:elgddns"
 supervisor="supervise-daemon"
 respawn_delay=30

@@ -48,7 +48,7 @@ def build(directory):
         ["cargo", "build", "--release", "--locked", "--target-dir", str(target)],
         cwd=directory, check=True,
     )
-    return target / "release/elglabs"
+    return target / "release/elgddns"
 
 
 def terminal(exe, home, steps, tui=False, expected=0, hangup=False):

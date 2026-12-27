@@ -25,7 +25,7 @@ use view::{Controls, Depth, Page};
 use zeroize::Zeroizing;
 
 const CANCEL: &str = "Cancelled.";
-const DISPLAY: &str = "Terminal unavailable. Run elglabs for CLI setup.";
+const DISPLAY: &str = "Terminal unavailable. Run elgddns for CLI setup.";
 
 struct Restore;
 impl Drop for Restore {
@@ -578,7 +578,7 @@ fn wizard(screen: &mut Screen, storage: &Storage) -> Result<()> {
 
 pub fn run() -> Result<()> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
-        return Err("TUI requires an interactive terminal. Run elglabs for scheduled sync.");
+        return Err("TUI requires an interactive terminal. Run elgddns for scheduled sync.");
     }
     let store = Storage::home()?;
     let term = std::env::var("TERM").unwrap_or_default();

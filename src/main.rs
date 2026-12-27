@@ -20,7 +20,7 @@ fn main() -> ExitCode {
             return finish(Storage::home().and_then(|s| schedule::worker::run(&s)));
         }
         _ => {
-            eprintln!("Usage: elglabs [tui]");
+            eprintln!("Usage: elgddns [tui]");
             return ExitCode::from(2);
         }
     };
@@ -31,7 +31,7 @@ fn main() -> ExitCode {
         }
         #[cfg(not(feature = "tui"))]
         {
-            Err("TUI unavailable in this build. Run elglabs for CLI setup.")
+            Err("TUI unavailable in this build. Run elgddns for CLI setup.")
         }
     } else {
         Storage::home().and_then(|storage| cli::run(&storage))
@@ -43,7 +43,7 @@ fn finish(result: elgddns::http::Result<()>) -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("elglabs: {error}");
+            eprintln!("elgddns: {error}");
             ExitCode::FAILURE
         }
     }

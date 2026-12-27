@@ -157,7 +157,7 @@ impl Session {
         }
         let lock = storage.lock()?;
         if storage.read(Item::Vault)?.as_deref() != previous.map(|s| s.stored.as_slice()) {
-            return Err("Settings changed in another process. Reopen elglabs.");
+            return Err("Settings changed in another process. Reopen elgddns.");
         }
         let key = match previous {
             Some(session) => Arc::clone(&session.key),
@@ -212,7 +212,7 @@ impl Session {
         kind: SyncKind,
     ) -> Result<Vec<Outcome>> {
         if self.changed(storage)? {
-            return Err("Settings changed. Reopen elglabs.");
+            return Err("Settings changed. Reopen elgddns.");
         }
         self.state = read_cache(storage)?;
         let results = reconcile(

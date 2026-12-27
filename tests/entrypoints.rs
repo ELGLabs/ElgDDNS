@@ -2,13 +2,13 @@ use std::process::{Command, Output, Stdio};
 
 fn run(args: &[&str]) -> Output {
     let home = tempfile::tempdir().unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_elglabs"))
+    let output = Command::new(env!("CARGO_BIN_EXE_elgddns"))
         .args(args)
         .env("HOME", home.path())
         .env("USERPROFILE", home.path())
         .stdin(Stdio::null())
         .output()
-        .expect("could not run elglabs");
+        .expect("could not run elgddns");
     assert!(!home.path().join(".elglabs/elgddns/vault.bin").exists());
     output
 }
@@ -19,7 +19,7 @@ fn unattended_first_runs_never_prompt_or_write_credentials() {
         let output = run(args);
         assert_eq!(output.status.code(), Some(1));
         assert!(output.stdout.is_empty());
-        assert!(String::from_utf8_lossy(&output.stderr).contains("elglabs:"));
+        assert!(String::from_utf8_lossy(&output.stderr).contains("elgddns:"));
     }
 }
 
@@ -29,6 +29,6 @@ fn rejects_unknown_or_extra_arguments_without_echoing_them() {
         let output = run(args);
         assert_eq!(output.status.code(), Some(2));
         assert!(output.stdout.is_empty());
-        assert_eq!(output.stderr, b"Usage: elglabs [tui]\n");
+        assert_eq!(output.stderr, b"Usage: elgddns [tui]\n");
     }
 }

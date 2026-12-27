@@ -298,10 +298,10 @@ mod tests {
     #[test]
     fn cron_preserves_other_jobs_and_upgrades_only_the_original_line() {
         let existing = "# user\n0 0 * * * backup";
-        let exe = "/opt/my app/elglabs";
+        let exe = "/opt/my app/elgddns";
         let job = edit(existing, exe, true).unwrap().unwrap();
         assert!(job.starts_with(existing));
-        assert!(job.contains("* * * * * '/opt/my app/elglabs' --scheduled"));
+        assert!(job.contains("* * * * * '/opt/my app/elgddns' --scheduled"));
         assert!(edit(&job, exe, true).unwrap().is_none());
         assert_eq!(
             edit(&job, exe, false).unwrap().unwrap(),
@@ -318,9 +318,9 @@ mod tests {
     #[test]
     fn owned_systemd_pairs_are_recognized() {
         let dir = tempfile::tempdir().unwrap();
-        let exe = "/opt/my app/elglabs";
+        let exe = "/opt/my app/elgddns";
         let svc = service(exe).unwrap();
-        assert!(svc.ends_with("ExecStart=\"/opt/my app/elglabs\" --scheduled\n"));
+        assert!(svc.ends_with("ExecStart=\"/opt/my app/elgddns\" --scheduled\n"));
         assert!(service("/tmp/%i").is_err());
         assert!(service("/tmp/$HOME").is_err());
         let root = dir.path();

@@ -98,7 +98,7 @@ impl Storage {
     pub fn lock(&self) -> Result<Guard<'_>> {
         let file = self
             .try_lock("sync.lock")?
-            .ok_or("Another elglabs sync is running.")?;
+            .ok_or("Another elgddns sync is running.")?;
         Ok(Guard {
             store: self,
             _lock: file,

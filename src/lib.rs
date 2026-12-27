@@ -1,4 +1,4 @@
-//! Cloudflare Dynamic DNS for the elglabs command.
+//! Cloudflare Dynamic DNS for the elgddns command.
 pub mod cloudflare;
 pub mod dns;
 pub mod http;

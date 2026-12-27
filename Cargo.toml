@@ -6,7 +6,7 @@ edition = "2024"
 publish = false
 
 [[bin]]
-name = "elglabs"
+name = "elgddns"
 path = "src/main.rs"
 
 [profile.release]

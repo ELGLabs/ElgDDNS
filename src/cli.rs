@@ -11,7 +11,7 @@ struct Console {
     interactive: bool,
 }
 
-const TERMINAL: &str = "Run elglabs in an interactive terminal to set up or unlock the vault.";
+const TERMINAL: &str = "Run elgddns in an interactive terminal to set up or unlock the vault.";
 
 impl Wizard for Console {
     fn ask(&mut self, label: &'static str, hint: &str, secret: bool) -> Result<Zeroizing<String>> {
@@ -78,7 +78,7 @@ fn sync_once(session: &mut Session, storage: &Storage, kind: SyncKind) -> Result
 
 pub(crate) fn unattended(store: &Storage) -> Result<Session> {
     Session::open(store, &mut Console { interactive: false })?
-        .ok_or("Set up the profile with elglabs first.")
+        .ok_or("Set up the profile with elgddns first.")
 }
 
 fn service(store: &Storage) -> Result<()> {

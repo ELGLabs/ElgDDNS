@@ -13,7 +13,7 @@ Environment=HOME=/var/lib/elgddns
 Environment=ELGDDNS_SERVICE=1
 Environment=ELGDDNS_INTERVAL_MINUTES=1
 LoadCredentialEncrypted=elgddns_passphrase:/etc/credstore.encrypted/elgddns_passphrase
-ExecStart=/usr/local/bin/elglabs
+ExecStart=/usr/local/bin/elgddns
 Restart=on-failure
 RestartSec=30
 NoNewPrivileges=true

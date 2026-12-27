@@ -14,7 +14,7 @@ load_rc_config "$name"
 
 pidfile="/var/run/elgddns.pid"
 command="/usr/sbin/daemon"
-command_args="-f -r -R 30 -P ${pidfile} -u elgddns /usr/local/bin/elglabs"
+command_args="-f -r -R 30 -P ${pidfile} -u elgddns /usr/local/bin/elgddns"
 export ELGDDNS_SERVICE=1
 export ELGDDNS_INTERVAL_MINUTES="$elgddns_minutes"
 export ELGDDNS_PASSPHRASE_FILE="$elgddns_secret"

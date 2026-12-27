@@ -92,6 +92,6 @@ export "CARGO_TARGET_${key^^}_LINKER=$tool-gcc"
 export "CARGO_TARGET_${key^^}_RUSTFLAGS=-Ctarget-feature=-crt-static -Clink-self-contained=no -Lnative=$libs $extra_flags"
 cargo "+$nightly" build --locked --release --target "$target" \
     -Z build-std=std,panic_abort "${features[@]}"
-bin=${CARGO_TARGET_DIR:-target}/$target/release/elglabs
+bin=${CARGO_TARGET_DIR:-target}/$target/release/elgddns
 readelf -d "$bin" | grep -F '[libcurl.so.4]'
 file "$bin"
