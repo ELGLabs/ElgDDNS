@@ -113,13 +113,13 @@ def exercise(exe, home):
     assert b"Cancelled" in data
     assert not (profile / "vault.bin").exists() and not record.exists()
 
-    # At 105x27 the Next button covers column 64 on row 20. A drag must
+    # At 105x27 the Next button covers column 15 on row 22. A drag must
     # leave the hostname editable. A subsequent click advances the form.
     data = terminal(exe, home, [
         (b"F4 Safe view", b"\x1b[200~home.example\x1b[201~"),
-        (b"home.example", b"\x1b[<0;64;20M\x1b[<32;65;20M\x1b[<0;64;20m"
+        (b"home.example", b"\x1b[<0;15;22M\x1b[<32;16;22M\x1b[<0;15;22m"
                           b"\x1b[200~.com\x1b[201~"),
-        (b".com", b"\x1b[<0;64;20M\x1b[<0;64;20m"),
+        (b".com", b"\x1b[<0;15;22M\x1b[<0;15;22m"),
         (b"Cloudflare API token", b"\x04"),
     ], tui=True)
     assert b"\x1b[?1006l" in data and b"\x1b[?1049l" in data

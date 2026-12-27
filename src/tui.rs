@@ -1,5 +1,5 @@
 //! Fullscreen rendering and input are isolated from CLI and scheduled runs.
-mod art;
+mod brand;
 mod pointer;
 mod view;
 

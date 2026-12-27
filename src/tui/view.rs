@@ -1,5 +1,5 @@
 use super::{
-    art,
+    brand,
     pointer::{Hit, Pointer},
 };
 use crossterm::event::KeyCode;
@@ -61,7 +61,6 @@ pub struct Page<'a> {
 
 #[derive(Default)]
 pub struct Visual {
-    background: art::Landscape,
     pub tick: u32,
     pub fine: bool,
     pub motion: bool,
@@ -105,142 +104,116 @@ impl Visual {
     }
 }
 
+pub(super) struct Palette {
+    pub depth: Depth,
+    pub bg: Color,
+    pub ink: Color,
+    pub accent: Color,
+    pub orange: Color,
+    pub line: Color,
+    muted: Color,
+    field: Color,
+    button: Color,
+    hover: Color,
+    warning: Color,
+    record: Color,
+}
+
+impl Palette {
+    pub const BACKGROUND: u32 = 0x100f19;
+    fn new(depth: Depth) -> Self {
+        let color = |rgb, basic, index| match depth {
+            Depth::Indexed => Color::Indexed(index),
+            _ => depth.paint(rgb, basic),
+        };
+        Self {
+            depth,
+            bg: color(Self::BACKGROUND, Color::Black, 233),
+            ink: color(0xf4f1ff, Color::White, 231),
+            accent: color(0xb7a2ff, Color::LightMagenta, 147),
+            orange: color(0xffa552, Color::LightYellow, 215),
+            line: color(0x39344e, Color::DarkGray, 239),
+            muted: color(0xa7a2bc, Color::Gray, 146),
+            field: color(0x211f33, Color::DarkGray, 236),
+            button: color(0x6843e9, Color::Blue, 62),
+            hover: color(0x8965fb, Color::Magenta, 98),
+            warning: color(0xff9eb4, Color::LightRed, 211),
+            record: color(0x82e5d2, Color::LightCyan, 116),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 struct Layout {
-    hero: Rect,
+    brand: Rect,
     panel: Rect,
-    roomy: bool,
+    footer: Rect,
 }
 
 impl Layout {
-    fn padding(width: u16) -> u16 {
-        if width >= 44 { 4 } else { 3 }
-    }
-
-    fn new(size: Rect, page: &Page<'_>, depth: Depth) -> Self {
-        let (w, h) = (size.width, size.height);
-        let mut hero = Rect::default();
-        let mut panel;
-        let review = page.section == "REVIEW";
-        let side_width = (w / 2 - w / 32).clamp(39, 82);
-        let full_width = (w - 4).min(86);
-        let review_rows = |width| {
-            let cols = usize::from(width - 2 * Self::padding(width));
-            page.lines
-                .iter()
-                .map(|s| wrap(s, cols).count())
-                .sum::<usize>()
-        };
-        let wide =
-            w >= 79 && h >= 21 && depth != Depth::Mono && (!review || review_rows(side_width) <= 7);
-        let tall = h >= 36 && w >= 54 && !review && depth != Depth::Mono;
-        let roomy = h >= 30 && w >= 98;
-        let mut height = if page.field.is_some() {
-            if roomy {
-                if h >= 40 { 24 } else { 21 }
-            } else {
-                18
-            }
-        } else if page.section == "OVERVIEW" {
-            if roomy { 26 } else { 22 }
+    fn new(area: Rect, page: &Page<'_>, depth: Depth, fine: bool) -> Self {
+        let (w, h) = (area.width, area.height);
+        let width = if w >= 92 && fine && depth != Depth::Mono {
+            (w - 4).min((w / 2 + 28).clamp(90, 98))
         } else {
-            15
+            (w - 4).min((w / 2 + 22).clamp(58, 84))
         };
-        if review {
-            // Short confirmations can stay next to the artwork. Give long
-            // hostnames and IPv6 changes the full available reading width.
-            let rows = review_rows(if wide { side_width } else { full_width });
-            height = if rows <= 7 {
-                if roomy { 18 } else { 15 }
-            } else {
-                rows.saturating_add(13).min(usize::from(h)) as u16
-            };
-        }
-        height = height.min(h - 3);
-        if wide {
-            let gutter = (w / 24).clamp(2, 12);
-            let width = side_width;
-            // Keep the form next to the artwork on panoramic monitors.
-            // Growing the gap indefinitely would strand them on either side.
-            let art_w = (w - width - gutter * 2).min((h.saturating_mul(5) / 2).clamp(62, 206));
-            let left = (w - width - art_w) / 2;
-            let right = left + art_w;
-            panel = Rect::new(right, (h - height) / 2, width, height);
-            let art_h = (h - 6).min(art_w - 1).min(112);
-            hero = Rect::new(left, (h - art_h) / 2, art_w - 1, art_h);
-        } else if tall {
-            let width = (w - 8).min(72);
-            height = height.min(h - 18);
-            panel = Rect::new((w - width) / 2, h - height - 3, width, height);
-            hero = Rect::new(2, 2, w - 4, panel.y - 2);
+        let x = area.x + (w - width) / 2;
+        let rows = page
+            .lines
+            .iter()
+            .map(|line| wrap(line, width as usize).count())
+            .sum::<usize>();
+        let desired = match page.section {
+            "CONNECT" if h >= 26 => 15,
+            "CONNECT" => 13,
+            "OVERVIEW" if h >= 30 => 20,
+            "OVERVIEW" => 15,
+            "WORKING" => 10,
+            _ => (rows + 9).clamp(12, h as usize) as u16,
+        };
+        // Two rows for the footer and a small margin above the brand.
+        let gap = if h >= 34 {
+            3
+        } else if h >= 23 {
+            2
         } else {
-            let width = full_width;
-            panel = Rect::new((w - width) / 2, (h - height) / 2, width, height);
-        }
-        panel.x += size.x;
-        panel.y += size.y;
-        if !hero.is_empty() {
-            hero.x += size.x;
-            hero.y += size.y;
-        }
-        Self { hero, panel, roomy }
-    }
-}
-
-fn fill(buf: &mut Buffer, bounds: Rect, style: Style) {
-    for y in bounds.top()..bounds.bottom() {
-        for x in bounds.left()..bounds.right() {
-            if let Some(c) = buf.cell_mut((x, y)) {
-                c.reset();
-                c.set_style(style);
-            }
+            1
+        };
+        let available = h.saturating_sub(desired + gap + 3);
+        let logo_h = brand::height(width, available, depth, fine);
+        let height = desired.min(h - logo_h - gap - 2);
+        let footer_gap = if h >= 30 { 3 } else { 1 };
+        let used = logo_h + gap + height + footer_gap + 1;
+        let top = area.y + h.saturating_sub(used).div_ceil(2);
+        let brand = Rect::new(x, top, width, logo_h);
+        let panel = Rect::new(x, brand.bottom() + gap, width, height);
+        let footer = Rect::new(
+            x,
+            (panel.bottom() + footer_gap).min(area.bottom() - 1),
+            width,
+            1,
+        );
+        Self {
+            brand,
+            panel,
+            footer,
         }
     }
 }
 
-// Clip a pixel at each corner. Use the same shape for the lower shadow.
-fn slab(buf: &mut Buffer, r: Rect, style: Style) {
-    fill(buf, Rect::new(r.x + 2, r.y, r.width - 4, r.height), style);
-    fill(buf, Rect::new(r.x, r.y + 1, r.width, r.height - 2), style);
+fn fill(buf: &mut Buffer, area: Rect, style: Style) {
+    for y in area.top()..area.bottom() {
+        for x in area.left()..area.right() {
+            let cell = &mut buf[(x, y)];
+            cell.reset();
+            cell.set_style(style);
+        }
+    }
 }
 
 fn bold(style: Style) -> Style {
     style.add_modifier(Modifier::BOLD)
-}
-
-struct Theme {
-    pane: Style,
-    ink: Color,
-    muted: Color,
-    rose: Color,
-    mint: Color,
-    edge: Color,
-    shadow: Color,
-    field: Color,
-    violet: Color,
-}
-
-impl Theme {
-    fn new(depth: Depth) -> Self {
-        // The nearest 6x6x6 cube entries for the form and the input
-        // coincide. Reserve two dark neutral steps for the 256-color UI.
-        let c = |rgb, basic, index| match depth {
-            Depth::Indexed => Color::Indexed(index),
-            _ => depth.paint(rgb, basic),
-        };
-        let ink = c(0xfff7f0, Color::White, 231);
-        Self {
-            pane: Style::new().fg(ink).bg(c(0x241847, Color::Black, 235)),
-            ink,
-            muted: c(0xd5cdec, Color::Gray, 189),
-            rose: c(0xffabd9, Color::LightMagenta, 218),
-            mint: c(0xa5f6ff, Color::LightCyan, 159),
-            edge: c(0x7953c4, Color::Blue, 98),
-            shadow: c(0x36196e, Color::Black, 53),
-            field: c(0x150e32, Color::Black, 232),
-            violet: c(0x6043ef, Color::Blue, 62),
-        }
-    }
 }
 
 impl Visual {
@@ -260,42 +233,36 @@ impl Visual {
             self.top();
         }
         self.overflow = 0;
-        let theme = Theme::new(depth);
         if area.is_empty() {
             return false;
         }
+        let p = Palette::new(depth);
+        let base = Style::new().bg(p.bg).fg(p.ink);
+        buf.set_style(area, base);
         if area.width < 40 || area.height < 14 {
             buf.set_stringn(
                 area.x,
                 area.y,
                 "Resize to 40x14 or larger",
                 area.width as usize,
-                theme.pane,
+                base,
             );
             return false;
         }
-        let layout = Layout::new(area, page, depth);
-        self.background.paint(
-            buf,
-            art::Scene {
-                area,
-                hero: layout.hero,
-                fine: self.fine,
-            },
-            depth,
-            self.tick,
-            busy,
-        );
+        let fine = self.fine && depth != Depth::Mono;
+        let layout = Layout::new(area, page, depth, fine);
+        brand::draw(buf, layout.brand, &p, fine, self.tick);
         let mut ui = Painter {
             buf,
             pointer,
-            theme,
+            p,
             layout,
-            depth,
+            base,
+            fine,
             tick: self.tick,
         };
-        ui.frame(area, page, self.motion, self.fine);
-        let (fits, overflow) = ui.contents(page, self.scroll);
+        ui.footer(self.motion);
+        let (fits, overflow) = ui.contents(page, self.scroll, busy);
         self.overflow = overflow;
         self.scroll = self.scroll.min(overflow);
         fits
@@ -305,96 +272,53 @@ impl Visual {
 struct Painter<'a> {
     buf: &'a mut Buffer,
     pointer: &'a mut Pointer,
-    theme: Theme,
+    p: Palette,
     layout: Layout,
-    depth: Depth,
+    base: Style,
+    fine: bool,
     tick: u32,
 }
-
 impl Painter<'_> {
-    fn frame(&mut self, area: Rect, page: &Page<'_>, motion: bool, fine: bool) {
-        let t = &self.theme;
-        let r = self.layout.panel;
-        let top = area.y;
-        let bottom = area.bottom() - 1;
-        let strip = t.pane.bg(t.field);
-        fill(self.buf, Rect::new(area.x, top, area.width, 1), strip);
-        fill(self.buf, Rect::new(area.x, bottom, area.width, 1), strip);
-        let head = if area.width >= 63 {
-            "ELGLabs   /   Dynamic DNS"
-        } else {
-            "ELGLabs / DDNS"
+    fn footer(&mut self, motion: bool) {
+        let r = self.layout.footer;
+        let compact = r.width < 48;
+        let select = match (compact, self.pointer.selecting) {
+            (true, true) => "F2 Mouse",
+            (true, false) => "F2 Copy",
+            (_, true) => "F2 Resume mouse",
+            _ => "F2 Select text",
         };
-        self.buf
-            .set_string(area.x + 2, top, head, bold(strip.fg(t.ink)));
-        self.buf.set_string(
-            area.right() - 10,
-            top,
-            concat!("v", env!("CARGO_PKG_VERSION")),
-            strip.fg(t.muted),
-        );
-        if area.width >= 80 {
-            self.buf
-                .set_string(area.right() - 28, top, "CLOUDFLARE", bold(strip.fg(t.rose)));
-        }
-        let mini = area.width < 54;
-        let mut shortcut = |x: u16, index: u8, label: &str| {
-            let key = KeyCode::F(index);
-            let style = if self.pointer.hover == Some(key) {
-                bold(strip.bg(t.rose).fg(t.field))
+        let mut item = |x: u16, n: u8, label: &str| {
+            let key = KeyCode::F(n);
+            let active = self.pointer.hover == Some(key) || (self.pointer.selecting && n == 2);
+            let style = if active {
+                bold(self.base.fg(self.p.accent))
             } else {
-                strip.fg(t.muted)
+                self.base.fg(self.p.muted)
             };
-            self.buf.set_string(x, bottom, label, style);
+            self.buf.set_string(x, r.y, label, style);
             self.pointer.hits.push(Hit {
                 key,
-                bounds: Rect::new(x, bottom, label.len() as u16, 1),
+                bounds: Rect::new(x, r.y, label.len() as u16, 1),
             });
         };
-        shortcut(
-            area.x + 1,
-            2,
-            match (self.pointer.selecting, mini) {
-                (true, true) => "F2 Mouse",
-                (true, false) => "F2 Resume mouse",
-                (false, true) => "F2 Copy",
-                _ => "F2 Select text",
-            },
-        );
-        if self.depth != Depth::Mono {
-            shortcut(
-                area.x + if mini { 12 } else { 21 },
-                3,
-                if motion { "F3 Pause" } else { "F3 Animate" },
-            );
-            shortcut(
-                area.right() - if mini { 14 } else { 17 },
-                4,
-                if fine { "F4 Safe view" } else { "F4 HD pixels" },
-            );
+        item(r.x, 2, select);
+        if self.p.depth != Depth::Mono {
+            let anim = if motion { "F3 Pause" } else { "F3 Animate" };
+            item(r.x + (r.width - anim.len() as u16) / 2, 3, anim);
+            let mode = match (compact, self.fine) {
+                (true, true) => "F4 Safe",
+                (true, false) => "F4 HD",
+                (_, true) => "F4 Safe view",
+                (_, false) => "F4 HD pixels",
+            };
+            item(r.right() - mode.len() as u16, 4, mode);
         }
-        if self.pointer.selecting && area.width >= 79 {
-            self.buf.set_string(
-                area.x + area.width / 2 - 5,
-                bottom,
-                "SELECT MODE",
-                bold(strip.fg(t.mint)),
-            );
-        }
-        slab(
-            self.buf,
-            Rect::new(r.x + 2, r.y + 1, r.width, r.height),
-            t.pane.bg(t.shadow),
-        );
-        slab(self.buf, r, t.pane.bg(t.edge));
-        slab(
-            self.buf,
-            Rect::new(r.x + 1, r.y, r.width - 2, r.height - 1),
-            t.pane,
-        );
-        let section = page.section;
-        self.buf
-            .set_string(r.x + 4, r.y + 1, section, bold(t.pane.fg(t.rose)));
+    }
+
+    fn heading(&mut self, page: &Page<'_>, scroll: usize, overflow: usize, busy: bool) {
+        let r = self.layout.panel;
+        let p = &self.p;
         let tag = match page.title {
             "Hostname" => "01 / 03",
             "Cloudflare API token" => "02 / 03",
@@ -402,240 +326,208 @@ impl Painter<'_> {
             "Vault passphrase" | "Repeat passphrase" => "VAULT",
             _ => "",
         };
-        if !tag.is_empty() {
-            self.buf.set_string(
-                r.right() - 4 - tag.len() as u16,
-                r.y + 1,
-                tag,
-                t.pane.fg(t.muted),
-            );
-        }
-        let line = t.pane.bg(if tag.is_empty() { t.edge } else { t.rose });
-        let track = r.width - 8;
-        let span = match tag {
-            "01 / 03" => track / 3,
-            "02 / 03" => track * 2 / 3,
-            _ => track,
+        self.buf
+            .set_string(r.x, r.y, "Dynamic DNS", bold(self.base));
+        let muted = self.base.fg(p.muted);
+        self.buf.set_string(r.x + 13, r.y, "/", muted);
+        self.buf
+            .set_string(r.x + 16, r.y, page.section, bold(self.base.fg(p.accent)));
+        let scroll_text;
+        let label = if overflow > 0 {
+            scroll_text = format!("Up/Dn {}/{}", scroll + 1, overflow + 1);
+            &scroll_text
+        } else {
+            tag
         };
-        if r.height >= 15 {
-            fill(
-                self.buf,
-                Rect::new(r.x + 4, r.y + 2, track, 1),
-                t.pane.bg(t.edge),
-            );
-            fill(self.buf, Rect::new(r.x + 4, r.y + 2, span, 1), line);
+        if !label.is_empty() {
+            let x = r.right() - label.len() as u16;
+            self.buf.set_string(x, r.y, label, muted);
+        }
+        let span = match tag {
+            "01 / 03" => r.width / 3,
+            "02 / 03" => r.width * 2 / 3,
+            "03 / 03" => r.width,
+            _ => 0,
+        };
+        let head = (self.tick % 32) as u16 * (r.width + 7) / 32;
+        for i in 0..r.width {
+            let light = i < span || (busy && (i..i + 7).contains(&head));
+            let color = if light { p.accent } else { p.line };
+            let symbol = if self.fine {
+                if light { "━" } else { "─" }
+            } else if light {
+                "="
+            } else {
+                "-"
+            };
+            self.buf[(r.x + i, r.y + 1)]
+                .set_symbol(symbol)
+                .set_fg(color);
         }
     }
 
-    fn button(&mut self, r: Rect, key: KeyCode, label: &str, primary: bool) {
-        let t = &self.theme;
+    fn button(&mut self, bounds: Rect, key: KeyCode, label: &str, primary: bool) {
         let hover = self.pointer.hover == Some(key);
-        let style = if self.depth == Depth::Mono {
+        let style = if self.p.depth == Depth::Mono {
             if hover || primary {
-                bold(t.pane.add_modifier(Modifier::REVERSED))
+                bold(self.base.add_modifier(Modifier::REVERSED))
             } else {
-                t.pane
+                self.base
             }
         } else if hover {
-            bold(t.pane.fg(t.field).bg(t.mint))
+            bold(self.base.bg(self.p.hover))
         } else if primary {
-            bold(t.pane.fg(t.field).bg(t.rose))
+            bold(self.base.bg(self.p.button))
         } else {
-            t.pane.bg(t.violet)
+            self.base.fg(self.p.muted)
         };
-        if r.height > 1 {
-            let shadow = if primary {
-                self.depth.paint(0xb5599f, Color::Magenta)
-            } else {
-                t.shadow
-            };
-            fill(
-                self.buf,
-                Rect::new(r.x + 1, r.y + 1, r.width, r.height),
-                t.pane.bg(shadow),
-            );
-        }
-        fill(self.buf, r, style);
-        let x = r.x + r.width.saturating_sub(label.len() as u16) / 2;
+        fill(self.buf, bounds, style);
+        let x = bounds.x + bounds.width.saturating_sub(label.len() as u16) / 2;
         self.buf.set_stringn(
             x,
-            r.y + r.height / 2,
+            bounds.y + bounds.height / 2,
             label,
-            usize::from(r.right() - x),
+            bounds.width as usize,
             style,
         );
-        self.pointer.hits.push(Hit { bounds: r, key });
+        self.pointer.hits.push(Hit { key, bounds });
     }
 
-    fn actions(&mut self, page: &Page<'_>, fits: bool, y: u16, height: u16, left: u16, width: u16) {
-        let r = |x, w| Rect::new(x, y, w, height);
-        if !fits && page.section == "REVIEW" {
-            self.buf.set_stringn(
-                left,
+    fn actions(&mut self, page: &Page<'_>, fits: bool, y: u16, height: u16) {
+        let r = self.layout.panel;
+        if page.section == "REVIEW" && !fits {
+            self.buf.set_string(
+                r.x,
                 y,
                 "Enlarge window / Esc cancel",
-                width as usize,
-                self.theme.pane.fg(self.theme.rose),
+                self.base.fg(self.p.warning),
             );
             return;
         }
-        if page.section == "OVERVIEW" {
-            let mut x = left;
-            let gap = if width >= 40 { 2 } else { 1 };
-            let step = (width + gap) / 4;
-            for (key, label, small) in [
-                ('u', "U Sync", "U Sync"),
-                ('e', "E Edit", "E Edit"),
-                ('s', "S Timer", "S Time"),
-                ('q', "Q Quit", "Q Quit"),
-            ] {
-                self.button(
-                    r(x, step - gap),
-                    KeyCode::Char(key),
-                    if step - gap < 7 { small } else { label },
-                    key == 'u',
-                );
-                x += step;
-            }
-        } else if page.section == "WORKING" {
-            let t = &self.theme;
-            if self.depth == Depth::Mono {
-                self.buf.set_string(left, y, "Working...", bold(t.pane));
-            } else {
-                let pos = u32::from(width - 6);
-                let offset = (self.tick.wrapping_mul(2) % (pos * 2)).abs_diff(pos);
-                fill(self.buf, Rect::new(left, y, width, 1), t.pane.bg(t.field));
-                fill(
-                    self.buf,
-                    Rect::new(left + offset as u16, y, 6, 1),
-                    t.pane.bg(t.rose),
-                );
-            }
-        } else {
-            let (key, first, key2, second) = match page.section {
-                "REVIEW" => (
-                    KeyCode::Char('y'),
-                    "Y  Confirm",
-                    KeyCode::Char('n'),
-                    "N  Cancel",
-                ),
-                "ATTENTION" => (KeyCode::Enter, "Enter  Retry", KeyCode::Esc, "Esc  Close"),
-                _ => (KeyCode::Enter, "Enter  Next", KeyCode::Esc, "Esc  Cancel"),
-            };
-            let primary = (width / 2).max(13);
-            self.button(r(left, primary), key, first, true);
+        if page.section == "WORKING" {
+            return;
+        }
+        let actions: &[(KeyCode, &str)] = match page.section {
+            "OVERVIEW" => &[
+                (KeyCode::Char('u'), "U Sync"),
+                (KeyCode::Char('e'), "E Edit"),
+                (KeyCode::Char('s'), "S Timer"),
+                (KeyCode::Char('q'), "Q Quit"),
+            ],
+            "REVIEW" => &[
+                (KeyCode::Char('y'), "Y  Confirm"),
+                (KeyCode::Char('n'), "N  Cancel"),
+            ],
+            "ATTENTION" => &[
+                (KeyCode::Enter, "Enter  Retry"),
+                (KeyCode::Esc, "Esc  Close"),
+            ],
+            _ => &[
+                (KeyCode::Enter, "Enter  Next"),
+                (KeyCode::Esc, "Esc  Cancel"),
+            ],
+        };
+        let w = (r.width / actions.len() as u16).min(18);
+        for (i, &(key, label)) in actions.iter().enumerate() {
             self.button(
-                r(left + primary + 2, width - primary - 2),
-                key2,
-                second,
-                false,
+                Rect::new(r.x + i as u16 * w, y, w, height),
+                key,
+                label,
+                i == 0,
             );
         }
     }
 
-    fn contents(&mut self, page: &Page<'_>, scroll: usize) -> (bool, usize) {
-        let t = &self.theme;
+    fn contents(&mut self, page: &Page<'_>, scroll: usize, busy: bool) -> (bool, usize) {
         let r = self.layout.panel;
-        let pad = Layout::padding(r.width);
-        let left = r.x + pad;
-        let width = r.width - pad * 2;
-        let airy = r.height >= 18;
-        let button_height = if self.layout.roomy && r.height >= 18 {
+        let p = &self.p;
+        let roomy = r.height >= 13;
+        let button_h = if r.height >= 15 && (page.section != "OVERVIEW" || r.height >= 18) {
             3
         } else {
             1
         };
-        let button_y = r.bottom() - button_height - if r.height >= 21 { 3 } else { 2 };
-        let title_y = r.y
-            + if r.height >= 21 {
-                5
-            } else if r.height >= 15 {
-                4
-            } else {
-                2
-            };
-        let style = bold(t.pane.fg(if page.alert { t.rose } else { t.ink }));
-        self.buf
-            .set_stringn(left, title_y, page.title, width as usize, style);
-        let mut y = title_y + if airy { 2 } else { 1 };
-        let field_height = if airy { 3 } else { 1 };
-        let field_y = button_y - field_height - if r.height >= 21 { 2 } else { 1 };
+        let button_y = r.bottom() - button_h;
+        let title_y = r.y + if r.height >= 11 { 3 } else { 2 };
+        let mut y = title_y + if roomy { 2 } else { 1 };
+        let field_h = if roomy { 3 } else { 1 };
+        let field_y = button_y - field_h - if r.height >= 10 { 1 } else { 0 };
         let last = if page.field.is_some() {
             field_y
+        } else if busy {
+            r.bottom()
         } else {
             button_y
         };
-        let overview = page.section == "OVERVIEW";
         let capacity = usize::from(last.saturating_sub(y));
-        let mut rows = Vec::with_capacity(page.lines.len());
+        let title_style = if page.alert && page.section != "REVIEW" {
+            self.base.fg(p.warning)
+        } else {
+            self.base
+        };
+        self.buf.set_stringn(
+            r.x,
+            title_y,
+            page.title,
+            r.width as usize,
+            bold(title_style),
+        );
+        let overview = page.section == "OVERVIEW";
+        let mut rows = Vec::with_capacity(page.lines.len() + 3);
         for (index, line) in page.lines.iter().enumerate() {
             let record = line.starts_with("A      ") || line.starts_with("AAAA   ");
             let style = if overview && index == 0 {
-                bold(t.pane.fg(if page.alert { t.rose } else { t.ink }))
+                bold(title_style)
             } else if overview && record {
-                bold(t.pane.fg(t.mint))
+                bold(self.base.fg(p.record))
             } else if page.section == "REVIEW" && index == 0 {
-                bold(t.pane.fg(t.ink))
+                bold(self.base)
             } else {
-                t.pane.fg(t.muted)
+                self.base.fg(p.muted)
             };
-            if overview && (record || line.starts_with("Vault  ")) && r.height >= 20 {
+            if overview && (record || line.starts_with("Vault  ")) && r.height >= 16 {
                 rows.push(("", style));
             }
-            for chunk in wrap(line, width as usize) {
+            for chunk in wrap(line, r.width as usize) {
                 rows.push((chunk, style));
             }
         }
         let overflow = rows.len().saturating_sub(capacity);
         let offset = scroll.min(overflow);
         for (chunk, style) in rows.into_iter().skip(offset).take(capacity) {
-            self.buf.set_stringn(left, y, chunk, width as usize, style);
+            self.buf.set_stringn(r.x, y, chunk, r.width as usize, style);
             y += 1;
         }
-        if overflow > 0 {
-            let label = format!("Up/Dn {}/{}", offset + 1, overflow + 1);
-            let x = r.right() - 3 - label.len() as u16;
-            self.buf
-                .set_string(x, r.y + 1, label, bold(t.pane.fg(t.mint)));
-        }
-        let fits = page.title.len() <= width as usize && overflow == 0;
         if let Some(field) = page.field {
-            let style = t.pane.bg(t.field);
-            if r.height >= 23 && y < field_y - 2 {
-                let note = match page.title {
-                    "Hostname" => "FULL DNS NAME",
-                    "Cloudflare API token" => "HIDDEN INPUT",
-                    _ => "LOCAL VAULT",
-                };
-                self.buf
-                    .set_string(left, field_y - 2, note, bold(t.pane.fg(t.mint)));
+            let style = self.base.bg(p.field);
+            fill(self.buf, Rect::new(r.x, field_y, r.width, field_h), style);
+            for j in 0..field_h {
+                let edge = &mut self.buf[(r.x, field_y + j)];
+                if self.fine {
+                    edge.set_symbol("▏").set_fg(p.accent);
+                } else {
+                    edge.set_bg(p.accent);
+                }
             }
-            fill(
-                self.buf,
-                Rect::new(left, field_y, width, field_height),
-                style,
-            );
-            fill(
-                self.buf,
-                Rect::new(left, field_y, 1, field_height),
-                style.bg(t.mint),
-            );
             let visible = field
-                .get(field.len().saturating_sub(width as usize - 5)..)
+                .get(field.len().saturating_sub(r.width as usize - 5)..)
                 .unwrap_or("");
-            self.buf
-                .set_string(left + 2, field_y + field_height / 2, visible, bold(style));
+            let baseline = field_y + field_h / 2;
+            self.buf.set_string(r.x + 2, baseline, visible, bold(style));
             self.buf.set_string(
-                left + 2 + visible.len() as u16,
-                field_y + field_height / 2,
+                r.x + 2 + visible.len() as u16,
+                baseline,
                 "_",
-                bold(style.fg(t.mint)),
+                bold(style.fg(p.accent)),
             );
         }
-        self.actions(page, fits, button_y, button_height, left, width);
+        let fits = page.title.len() <= r.width as usize && overflow == 0;
+        self.heading(page, offset, overflow, busy);
+        self.actions(page, fits, button_y, button_h);
         (fits || page.field.is_some(), overflow)
     }
 }
+
 fn wrap(text: &str, width: usize) -> impl Iterator<Item = &str> {
     let mut rest = Some(text);
     std::iter::from_fn(move || {
@@ -679,11 +571,11 @@ mod tests {
 
     #[test]
     fn indexed_palette_separates_text_fields_and_buttons() {
-        let theme = Theme::new(Depth::Indexed);
-        assert_ne!(theme.pane.bg, Some(theme.field));
-        assert_ne!(theme.pane.bg, Some(theme.violet));
+        let theme = Palette::new(Depth::Indexed);
+        assert_ne!(theme.bg, theme.field);
+        assert_ne!(theme.bg, theme.button);
         assert_ne!(theme.ink, theme.field);
-        assert_ne!(theme.mint, theme.rose);
+        assert_ne!(theme.accent, theme.orange);
     }
 
     #[test]
@@ -770,7 +662,45 @@ mod tests {
     }
 
     #[test]
-    fn panoramic_layout_keeps_both_halves_together() {
+    fn compact_names_are_bold_and_safe_mode_is_ascii() {
+        let page = Page {
+            section: "CONNECT",
+            title: "Hostname",
+            lines: &[],
+            field: Some(""),
+            alert: false,
+        };
+        for (w, h, fine, depth) in [
+            (40, 14, true, Depth::Rgb),
+            (80, 24, true, Depth::Rgb),
+            (80, 24, false, Depth::Basic),
+            (140, 44, false, Depth::Indexed),
+            (140, 44, true, Depth::Mono),
+        ] {
+            let area = Rect::new(0, 0, w, h);
+            let mut buf = Buffer::empty(area);
+            let mut ui = Visual {
+                fine,
+                ..Visual::default()
+            };
+            ui.draw(&mut buf, area, depth, &page, false, &mut Pointer::default());
+            let text = buf.content.iter().map(|c| c.symbol()).collect::<String>();
+            if !fine || depth == Depth::Mono {
+                assert!(text.is_ascii());
+            }
+            for name in ["ELGLabs", "Cloudflare"] {
+                let first = text.split_once(name).unwrap().0.chars().count();
+                assert!(
+                    buf.content[first..first + name.len()]
+                        .iter()
+                        .all(|c| c.modifier.contains(Modifier::BOLD))
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn wide_layout_centers_one_column_and_limits_its_width() {
         let page = Page {
             section: "CONNECT",
             title: "Hostname",
@@ -779,10 +709,12 @@ mod tests {
             alert: false,
         };
         for (w, h) in [(80, 24), (144, 38), (240, 80), (320, 24), (640, 200)] {
-            let l = Layout::new(Rect::new(0, 0, w, h), &page, Depth::Rgb);
-            assert!(l.hero.x.abs_diff(w - l.panel.right()) <= 1);
-            assert_eq!(l.panel.x, l.hero.right() + 1);
-            assert!(l.hero.width < 206 && l.hero.height <= 112);
+            let l = Layout::new(Rect::new(0, 0, w, h), &page, Depth::Rgb, true);
+            assert!(l.panel.x.abs_diff(w - l.panel.right()) <= 1);
+            assert_eq!(l.brand.x, l.panel.x);
+            assert_eq!(l.panel.x, l.footer.x);
+            assert!(l.brand.bottom() < l.panel.y && l.panel.bottom() < l.footer.y);
+            assert!(l.panel.width <= 98 && l.footer.y < h);
         }
     }
 
@@ -796,13 +728,13 @@ mod tests {
             field: None,
             alert: true,
         };
-        let short = Layout::new(area, &page, Depth::Rgb);
-        assert!(!short.hero.is_empty());
+        let short = Layout::new(area, &page, Depth::Rgb, true);
+        assert!(short.brand.height > 1);
         let long = vec!["Update AAAA 2001:db8::1 -> 2001:db8::2".to_string(); 11];
         page.lines = &long;
-        let expanded = Layout::new(area, &page, Depth::Rgb);
-        assert!(expanded.hero.is_empty());
-        assert!(expanded.panel.width > short.panel.width);
+        let expanded = Layout::new(area, &page, Depth::Rgb, true);
+        assert!(expanded.brand.bottom() < expanded.panel.y);
+        assert!(expanded.panel.height > short.panel.height);
         let mut buf = Buffer::empty(area);
         let mut pointer = Pointer::default();
         assert!(Visual::default().draw(&mut buf, area, Depth::Rgb, &page, false, &mut pointer));
@@ -810,7 +742,7 @@ mod tests {
     }
 
     #[test]
-    fn animation_only_changes_the_scene_and_never_the_form() {
+    fn idle_motion_only_touches_the_connection_between_the_logos() {
         let area = Rect::new(0, 0, 124, 38);
         let page = Page {
             section: "CONNECT",
@@ -819,7 +751,7 @@ mod tests {
             field: Some("abc"),
             alert: false,
         };
-        let layout = Layout::new(area, &page, Depth::Rgb);
+        let layout = Layout::new(area, &page, Depth::Rgb, true);
         let mut ui = Visual {
             fine: true,
             motion: true,
@@ -830,24 +762,24 @@ mod tests {
         ui.draw(&mut first, area, Depth::Rgb, &page, false, &mut pointer);
         assert!(first.content.iter().any(|cell| cell.symbol() == "▀"));
         let hits = pointer.hits.clone();
-        for tick in [1, 9, 21, 34, 50, 99, 160, u32::MAX] {
+        for tick in [6, 9, 21, 47, 50, u32::MAX] {
             let mut buf = Buffer::empty(area);
             ui.tick = tick;
             ui.draw(&mut buf, area, Depth::Rgb, &page, false, &mut pointer);
             assert!(hits == pointer.hits);
             let changes = first.diff(&buf);
-            assert!(!changes.is_empty());
+            if tick < 32 {
+                assert!(!changes.is_empty());
+            }
+            assert!(changes.len() <= 5);
             for (x, y, _) in changes {
-                assert!(
-                    !layout
-                        .panel
-                        .inner(ratatui::layout::Margin::new(2, 1))
-                        .contains((x, y).into())
-                );
+                assert!(layout.brand.contains((x, y).into()));
+                assert_eq!(y, layout.brand.y + 2);
+                assert!((layout.brand.x + 62..layout.brand.right() - 20).contains(&x));
             }
         }
         let mut looped = Buffer::empty(area);
-        ui.tick = 96;
+        ui.tick = 32;
         ui.draw(&mut looped, area, Depth::Rgb, &page, false, &mut pointer);
         assert!(first.diff(&looped).is_empty());
     }
