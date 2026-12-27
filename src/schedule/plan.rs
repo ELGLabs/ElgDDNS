@@ -82,6 +82,45 @@ impl Mode {
     }
 }
 
+// Keep the schedule state separate from its display label. A saved OS job
+// is not proof of a successful check or of a currently running process.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum State {
+    Off,
+    Scheduled,
+    Running,
+    Stopped,
+    Failed,
+    Overdue,
+    External,
+}
+
+#[derive(Debug)]
+pub struct Status {
+    pub state: State,
+    pub label: String,
+}
+
+impl Status {
+    pub fn new(state: State, label: impl Into<String>) -> Self {
+        Self {
+            state,
+            label: label.into(),
+        }
+    }
+}
+
+impl std::fmt::Display for Status {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.label)?;
+        f.write_str(match self.state {
+            State::Failed => " / last check failed",
+            State::Overdue => " / overdue",
+            _ => "",
+        })
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Plan {
@@ -140,26 +179,33 @@ impl Plan {
                 .is_none_or(|last| at < last || at / 60 - last / 60 >= u64::from(self.minutes.0))
     }
 
-    pub fn status(self, store: &Storage) -> Result<String> {
+    pub fn status(self, store: &Storage) -> Result<Status> {
         let interval = self.minutes;
-        let mut text = match self.mode {
-            Mode::Off => return Ok("Off".into()),
+        let label = match self.mode {
+            Mode::Off => return Ok(Status::new(State::Off, "Off")),
             Mode::Worker if store.worker_lease()?.is_some() => {
-                return Ok(format!("Stopped / {interval} min / restart to resume"));
+                return Ok(Status::new(
+                    State::Stopped,
+                    format!("Stopped / {interval} min / restart to resume"),
+                ));
             }
             Mode::Worker => format!("Background / {interval} min"),
             mode => format!("{} / {interval} min", mode.label()),
         };
-        if self.success == Some(false) {
-            text.push_str(" / last check failed");
+        let state = if self.success == Some(false) {
+            State::Failed
         } else if self.mode.native()
             && self
                 .last_attempt
                 .is_some_and(|t| now().saturating_sub(t) > interval.duration().as_secs() + 90)
         {
-            text.push_str(" / overdue");
-        }
-        Ok(text)
+            State::Overdue
+        } else if self.mode == Mode::Worker {
+            State::Running
+        } else {
+            State::Scheduled
+        };
+        Ok(Status::new(state, label))
     }
 }
 
@@ -180,15 +226,37 @@ mod tests {
         assert_eq!(recovered.success, Some(true));
         let store_dir = tempfile::tempdir().unwrap();
         let store = Storage::under(store_dir.path()).unwrap();
+        assert_eq!(Plan::default().status(&store).unwrap().state, State::Off);
+        assert_eq!(recovered.status(&store).unwrap().state, State::Stopped);
         let _lease = store.worker_lease().unwrap().unwrap();
-        assert_eq!(recovered.status(&store).unwrap(), "Background / 1 min");
+        assert_eq!(failed.status(&store).unwrap().state, State::Failed);
+        assert_eq!(recovered.status(&store).unwrap().state, State::Running);
+        assert_eq!(
+            recovered.status(&store).unwrap().to_string(),
+            "Background / 1 min"
+        );
         for mode in [Mode::Systemd, Mode::Cron, Mode::Launchd, Mode::Windows] {
             let native = Plan { mode, ..recovered };
             let next = native.after_check(360, true).unwrap();
             assert_eq!(next.last_attempt, Some(360));
             assert!(!next.due(361));
             assert!(next.due(420));
-            assert!(next.status(&store).unwrap().ends_with("overdue"));
+            assert_eq!(next.status(&store).unwrap().state, State::Overdue);
+            assert!(
+                next.status(&store)
+                    .unwrap()
+                    .to_string()
+                    .ends_with("overdue")
+            );
+            let current = next.after_check(now(), true).unwrap();
+            assert_eq!(current.status(&store).unwrap().state, State::Scheduled);
+            let failed = next
+                .after_check(now(), false)
+                .unwrap()
+                .status(&store)
+                .unwrap();
+            assert_eq!(failed.state, State::Failed);
+            assert!(failed.to_string().ends_with("last check failed"));
         }
     }
 

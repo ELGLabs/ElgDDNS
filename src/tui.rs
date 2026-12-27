@@ -19,7 +19,7 @@ use elgddns::{http::Result, storage::Storage};
 use ratatui::{Terminal, backend::CrosstermBackend};
 use std::io::{self, IsTerminal};
 use std::time::{Duration, Instant};
-use view::{Depth, Page};
+use view::{Depth, Footer, Page};
 use zeroize::Zeroizing;
 
 const CANCEL: &str = "Cancelled.";
@@ -185,6 +185,7 @@ impl Screen {
                     lines: &[error.to_string()],
                     field: None,
                     alert: true,
+                    footer: Footer::Shortcuts,
                 },
                 false,
             )?;
@@ -219,6 +220,7 @@ impl Wizard for Screen {
                     lines: &[hint.into()],
                     field: Some(field),
                     alert: false,
+                    footer: Footer::Shortcuts,
                 },
                 false,
             )?;
@@ -263,6 +265,7 @@ impl Wizard for Screen {
                     lines,
                     field: None,
                     alert: true,
+                    footer: Footer::Shortcuts,
                 },
                 false,
             )?;
@@ -324,6 +327,7 @@ impl Wizard for Screen {
                 lines: &[message.into()],
                 field: None,
                 alert: false,
+                footer: Footer::Shortcuts,
             },
             true,
         )?;
@@ -349,7 +353,7 @@ fn dashboard(
             }
         }
     }
-    let mut timer = schedule::status(store).unwrap_or_else(String::from);
+    let mut timer = schedule::status(store);
     let mut refresh = Instant::now() + Duration::from_secs(5);
     loop {
         let mut lines = Vec::with_capacity(10);
@@ -371,7 +375,10 @@ fn dashboard(
             }
         }
         lines.push(format!("Vault  {}", session.protection()));
-        lines.push(format!("Timer  {timer}"));
+        lines.push(match &timer {
+            Ok(status) => format!("Timer  {status}"),
+            Err(error) => format!("Timer  {error}"),
+        });
         screen.present(
             Page {
                 section: "OVERVIEW",
@@ -379,13 +386,14 @@ fn dashboard(
                 lines: &lines,
                 field: None,
                 alert,
+                footer: Footer::Overview(timer.as_ref().ok().map(|s| s.state)),
             },
             false,
         )?;
         let code = match screen.input(Some(refresh))? {
             Wake::Deadline => {
                 refresh = Instant::now() + Duration::from_secs(5);
-                timer = schedule::status(store).unwrap_or_else(String::from);
+                timer = schedule::status(store);
                 if let Ok(state) = crate::app::read_cache(store) {
                     session.state = state;
                 }
@@ -406,7 +414,7 @@ fn dashboard(
             }
             KeyCode::Char('s' | 'S') => match schedule::offer(store, screen, &session) {
                 Ok(note) => {
-                    timer = schedule::status(store).unwrap_or_else(String::from);
+                    timer = schedule::status(store);
                     message = note;
                     alert = false;
                 }

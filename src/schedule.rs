@@ -11,6 +11,7 @@ use elgddns::{
     sync::Outcome,
 };
 use plan::{Minutes, Mode, Plan};
+pub(crate) use plan::{State, Status};
 #[cfg(unix)]
 use std::process::{Command, Stdio};
 
@@ -48,16 +49,22 @@ pub const PROMPT: &str = "Interval in minutes";
 const CHANGED: &str = "Schedule changed. Reopen the timer settings.";
 const UNCHANGED: &str = "Schedule unchanged.";
 
-pub fn status(store: &Storage) -> Result<String> {
+pub fn status(store: &Storage) -> Result<Status> {
     if crate::container::active() || crate::container::service() {
-        return Ok(format!(
-            "Service / {} min when started headless",
-            service_interval()?
+        return Ok(Status::new(
+            State::External,
+            format!(
+                "Service / {} min when started headless",
+                service_interval()?
+            ),
         ));
     }
     let plan = Plan::load(store)?;
     if plan.mode == Mode::Off && store.worker_lease()?.is_none() {
-        return Ok("Separate service running or worker stopping".into());
+        return Ok(Status::new(
+            State::External,
+            "Separate service running or worker stopping",
+        ));
     }
     plan.status(store)
 }
@@ -177,7 +184,7 @@ pub fn offer(store: &Storage, ui: &mut impl Wizard, session: &Session) -> Result
         if legacy {
             "old 5 min schedule".into()
         } else {
-            status(store)?
+            status(store)?.to_string()
         }
     )];
     if mode.native() {

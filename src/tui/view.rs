@@ -2,6 +2,7 @@ use super::{
     brand,
     pointer::{Hit, Pointer},
 };
+use crate::schedule::State;
 use crossterm::event::KeyCode;
 use ratatui::{
     buffer::Buffer,
@@ -57,6 +58,27 @@ pub struct Page<'a> {
     pub lines: &'a [String],
     pub field: Option<&'a str>,
     pub alert: bool,
+    pub footer: Footer,
+}
+
+#[derive(Default, Clone, Copy)]
+pub enum Footer {
+    #[default]
+    Shortcuts,
+    Overview(Option<State>),
+}
+
+fn close_hint(state: Option<State>) -> &'static str {
+    match state {
+        Some(State::Scheduled) => "Closing the UI keeps the timer on.",
+        Some(State::Running) => "Sync continues after you close.",
+        Some(State::Off) => "Background sync is off.",
+        Some(State::Stopped) => "Background worker stopped.",
+        Some(State::Failed) => "Last background check failed.",
+        Some(State::Overdue) => "Background check overdue.",
+        Some(State::External) => "Check the external service.",
+        None => "Cannot read timer status.",
+    }
 }
 
 #[derive(Default)]
@@ -259,7 +281,10 @@ impl Visual {
             fine,
             tick: self.tick,
         };
-        ui.footer(self.motion);
+        match page.footer {
+            Footer::Shortcuts => ui.footer(self.motion),
+            Footer::Overview(state) => ui.overview_footer(state),
+        }
         let (fits, overflow) = ui.contents(page, self.scroll, busy);
         self.overflow = overflow;
         self.scroll = self.scroll.min(overflow);
@@ -277,6 +302,30 @@ struct Painter<'a> {
     tick: u32,
 }
 impl Painter<'_> {
+    fn overview_footer(&mut self, state: Option<State>) {
+        let r = self.layout.footer;
+        let color = match state {
+            Some(State::Scheduled | State::Running) => self.p.record,
+            Some(State::Off | State::External) => self.p.muted,
+            _ => self.p.warning,
+        };
+        let hint = close_hint(state);
+        let resume = "F2 Resume mouse";
+        if self.pointer.selecting {
+            self.buf
+                .set_string(r.x, r.y, resume, bold(self.base.fg(self.p.accent)));
+            if hint.len() + resume.len() + 2 > r.width as usize {
+                return;
+            }
+        }
+        self.buf.set_string(
+            r.right() - hint.len() as u16,
+            r.y,
+            hint,
+            self.base.fg(color),
+        );
+    }
+
     fn footer(&mut self, motion: bool) {
         let r = self.layout.footer;
         let compact = r.width < 48;
@@ -418,7 +467,14 @@ impl Painter<'_> {
                 (KeyCode::Char('u'), "U Sync"),
                 (KeyCode::Char('e'), "E Edit"),
                 (KeyCode::Char('s'), "S Timer"),
-                (KeyCode::Char('q'), "Q Quit"),
+                (
+                    KeyCode::Char('q'),
+                    if r.width < 40 {
+                        "Q Close"
+                    } else {
+                        "Q Close UI"
+                    },
+                ),
             ],
             "REVIEW" => &[
                 (KeyCode::Char('y'), "Y  Confirm"),
@@ -580,6 +636,42 @@ fn wrap(text: &str, width: usize) -> impl Iterator<Item = &str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn close_hints_distinguish_schedules_from_worker_and_error_states() {
+        for (state, expected) in [
+            (Some(State::Scheduled), "keeps the timer on"),
+            (Some(State::Running), "continues"),
+            (Some(State::Off), "is off"),
+            (Some(State::Stopped), "stopped"),
+            (Some(State::Failed), "failed"),
+            (Some(State::Overdue), "overdue"),
+            (Some(State::External), "external service"),
+            (None, "Cannot read"),
+        ] {
+            assert!(close_hint(state).contains(expected));
+            for (w, h) in [(40, 14), (80, 24), (128, 38)] {
+                let area = Rect::new(0, 0, w, h);
+                let mut buf = Buffer::empty(area);
+                let mut pointer = Pointer::default();
+                let page = Page {
+                    section: "OVERVIEW",
+                    title: "Cloudflare DNS",
+                    lines: &[],
+                    field: None,
+                    alert: false,
+                    footer: Footer::Overview(state),
+                };
+                Visual::default().draw(&mut buf, area, Depth::Mono, &page, false, &mut pointer);
+                let text = buf.content.iter().map(|c| c.symbol()).collect::<String>();
+                assert!(text.contains(close_hint(state)));
+                assert!(text.contains("Q Close"));
+                assert!(!text.contains("Q Quit"));
+                assert!(!text.contains("F3 Pause"));
+                assert!(pointer.hits.iter().any(|h| h.key == KeyCode::Char('q')));
+            }
+        }
+    }
+
     fn view(area: Rect, depth: Depth, section: &str, text: &str) -> (bool, String) {
         let mut buf = Buffer::empty(area);
         let page = Page {
@@ -588,6 +680,7 @@ mod tests {
             lines: &[text.into()],
             field: None,
             alert: false,
+            footer: Footer::Shortcuts,
         };
         let ok =
             Visual::default().draw(&mut buf, area, depth, &page, false, &mut Pointer::default());
@@ -650,6 +743,7 @@ mod tests {
             lines: &[hint.into()],
             field: Some("********"),
             alert: false,
+            footer: Footer::Shortcuts,
         };
         for (w, h) in [
             (40, 14),
@@ -704,6 +798,7 @@ mod tests {
             lines: &[],
             field: Some(""),
             alert: false,
+            footer: Footer::Shortcuts,
         };
         for (w, h, fine, depth) in [
             (40, 14, true, Depth::Rgb),
@@ -742,6 +837,7 @@ mod tests {
             lines: &[],
             field: Some(""),
             alert: false,
+            footer: Footer::Shortcuts,
         };
         for (w, h) in [(80, 24), (144, 38), (240, 80), (320, 24), (640, 200)] {
             let l = Layout::new(Rect::new(0, 0, w, h), &page, Depth::Rgb, true);
@@ -763,6 +859,7 @@ mod tests {
                 lines: &["home.example.com".into()],
                 field: Some("home.example.com"),
                 alert: false,
+                footer: Footer::Shortcuts,
             };
             let mut ui = Visual {
                 fine: true,
@@ -828,6 +925,7 @@ mod tests {
             lines: &lines,
             field: None,
             alert: false,
+            footer: Footer::Shortcuts,
         };
         for w in [60, 120] {
             let area = Rect::new(0, 0, w, 32);
@@ -859,6 +957,7 @@ mod tests {
             lines: &["Create A 1.1.1.1 (DNS only, public)".into()],
             field: None,
             alert: true,
+            footer: Footer::Shortcuts,
         };
         let short = Layout::new(area, &page, Depth::Rgb, true);
         assert!(short.brand.height > 1);
@@ -882,6 +981,7 @@ mod tests {
             lines: &["home.example.com".into()],
             field: Some("abc"),
             alert: false,
+            footer: Footer::Shortcuts,
         };
         let layout = Layout::new(area, &page, Depth::Rgb, true);
         let mut ui = Visual {
@@ -928,6 +1028,7 @@ mod tests {
             lines: &lines,
             field: None,
             alert: false,
+            footer: Footer::Shortcuts,
         };
         let mut buffer = Buffer::empty(area);
         visual.draw(&mut buffer, area, Depth::Rgb, &page, false, &mut pointer);
