@@ -34,16 +34,20 @@ On Windows, run `.\target\release\elgddns.exe tui` from the repository root afte
 ## Connect to Cloudflare
 
 1. Pick a dedicated hostname such as `home.example.com` in an active Cloudflare zone. Enter internationalized domain names in Punycode.
-2. Create a separate [Cloudflare API token](https://dash.cloudflare.com/profile/api-tokens) for this device. Grant **Zone Read** and **DNS Write** (**DNS Edit** in some dashboards). Limit the token to the one zone you need. Do not use the Global API Key.
-3. Run either command at the top of this page. Enter the hostname and paste the token into the hidden field. ElgDDNS looks up the zone and record IDs automatically.
+2. Create a separate [Cloudflare API token](https://dash.cloudflare.com/profile/api-tokens) for this device. Grant **Zone Read** and **DNS Write** (**DNS Edit** in some dashboards). Restrict access to the zones these names use. Do not use the Global API Key.
+3. Run either command above. Enter one name or a comma-separated list such as `example.com, home.example.com, nas.example.net`. Paste the token into the hidden field. ElgDDNS finds the zone and record IDs for each name.
 4. Review the detected IP addresses and proposed DNS changes. Press `Y` only if the device, hostname and record types are correct. If the system has no available key store, choose a unique passphrase of at least 12 characters to encrypt the token.
 5. To keep syncing after you close the terminal, press `Y` at **Enable background updates?** Press `Enter` for the default of 1 minute, or enter a whole number from **1 to 1440** minutes, such as `7` or `90`. Wait for **You can close the terminal** before exiting.
 
-**Each profile manages one hostname** with at most one A record and one AAAA record. Press `E` in the dashboard to change the hostname or replace the token. When you switch hostnames, ElgDDNS stops managing the old one and leaves its Cloudflare records intact.
+**Up to 16 domains and subdomains** can share this device’s public IP and one timer. Each name can have one A and one AAAA record. Review each name. Only the final confirmation applies the batch. To use different tokens, add each group separately.
+
+Open **Settings → Hostnames & tokens** with `E` on the dashboard, or use the CLI menu after a sync. Choose `A` to add, `E` to edit a name or token and `R` to stop managing a name locally. Cloudflare keeps its records. At the token prompt, `Enter` reuses the token for the displayed name.
+
+**Upgrading from `v0.0.1`?** Update the scheduled executable and restart any old worker or service before adding a second name. Your single-name vault opens automatically. Older builds cannot read a multi-name vault.
 
 ## Change or stop background updates
 
-Open `./elgddns tui`, press `S` (Settings) → `Enter` (Timer), then `Y`. Enter a new interval, press `Enter` to keep the displayed value, or type `0` and confirm to stop. The interactive CLI also asks about scheduling after a sync. Choose `N` to leave the current settings unchanged. In a non-interactive script, the CLI syncs once by default.
+Open `./elgddns tui`, press `S` (Settings) → `Enter` (Timer), then `Y`. Enter a new interval, press `Enter` to keep the displayed value, or type `0` and confirm to stop. In the CLI, choose `T` after a sync. Choose `N` to leave the current settings unchanged. In a non-interactive script, the CLI syncs once by default.
 
 **Check the `Timer` line before logging out or rebooting.** A user schedule may require you to sign in again. If you see `Background / … min`, restart the worker after a reboot. For an always-on server, see [running at boot](docs/en/services.md) and [scheduling by operating system](docs/en/operations.md#background-updates).
 
@@ -59,8 +63,9 @@ Click buttons in terminals that support mouse input. Dragging across a button ca
 | `F3` | Pause or resume animation |
 | `F4` | Switch between detailed pixels and ASCII blocks if characters look wrong |
 | `↑` / `↓` or mouse wheel | Scroll when content overflows |
-| `U` | Check DNS now, even if the IP is cached |
-| `E` | Edit settings and preview changes |
+| `U` | Check every name now, even with a cached IP |
+| `E` | Open the hostname list |
+| `←` / `→` | Switch names on the overview |
 | `S` | Open `Settings` for the timer, hostname, API token, display and mouse |
 | `T` | Enable, reschedule or stop background updates |
 | `F` | Toggle color on the overview screen |
@@ -77,14 +82,14 @@ Animation is capped at 8 frames per second, 4 over SSH and 2.5 on MIPS. It pause
 - **Existing records.** ElgDDNS uses [PATCH](https://developers.cloudflare.com/api/dns/records/methods/edit/) to change only the IP, preserving TTL and proxy settings. Initial setup picks up only existing address families that the device can detect.
 - **New hostnames.** Depending on connectivity, ElgDDNS proposes an A record, an AAAA record or both. **New records use DNS only and expose the public IP.** TTL is set to Auto.
 - **Conflicts.** A CNAME, duplicate records of the same type or a changed record ID blocks the affected update. If one IP family loses connectivity, the other can still sync. ElgDDNS never deletes records.
-- **Stable IP.** Every scheduled check reads Cloudflare DNS, even when your IP stays the same. A and AAAA share one lookup. The client sends a change only if a record differs. **Last auto sync** shows the last successful background run. **DNS verified** shows the last successful check for each record.
+- **Stable IP.** Every scheduled check reads Cloudflare DNS, even when your IP stays the same. Each name uses one DNS lookup for A and AAAA. A failure on one name does not block the others. The client sends a change only if a record differs. **Last auto sync** shows the last successful background run. **DNS verified** shows the last successful check for each record.
 - **IP detection.** On OpenWrt, ElgDDNS prefers a single public WAN IPv4 address when available. Otherwise it uses the [Cloudflare Trace](https://developers.cloudflare.com/fundamentals/reference/cdn-cgi-endpoint/) diagnostic endpoint over HTTPS. If detection fails, DNS stays unchanged for that address family.
 
 DDNS does not open router ports or bypass CGNAT. If you use a VPN or multiple uplinks, check the detected IP before confirming.
 
 ## Local data and security
 
-ElgDDNS stores its files in `~/.elglabs/elgddns/`. The encrypted `vault.bin` holds the token and configuration. `state.json` caches IPs, record IDs and verification times. `schedule.json` stores the schedule. Lock files prevent concurrent updates. The token goes only to `api.cloudflare.com` over HTTPS. ELGLabs runs no intermediary server.
+ElgDDNS stores its files in `~/.elglabs/elgddns/`. The encrypted `vault.bin` holds the tokens and configuration. `state.json` caches IPs, hashed record identifiers, failure flags and verification times. `schedule.json` stores the schedule. Lock files prevent concurrent updates. The token goes only to `api.cloudflare.com` over HTTPS. ELGLabs runs no intermediary server.
 
 See [vault protection, token replacement and schedule removal](docs/en/operations.md). If you suspect a leak, [rotate the token in Cloudflare](https://developers.cloudflare.com/fundamentals/api/how-to/roll-token/) immediately.
 

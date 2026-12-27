@@ -34,16 +34,20 @@ cd target/release
 ## 連接 Cloudflare
 
 1. 在已啟用的 Cloudflare 區域中選擇一個 DDNS 專用的主機名稱，例如 `home.example.com`。國際化網域名稱請用 Punycode 格式輸入。
-2. 為這台裝置建立專屬的 [Cloudflare API 權杖](https://dash.cloudflare.com/profile/api-tokens)。授予 **Zone Read** 與 **DNS Write**（部分介面顯示 **DNS Edit**）權限，並將存取範圍限制在所需的單一區域。請勿使用 Global API Key。
-3. 執行本頁開頭的任一指令。輸入主機名稱，接著將權杖貼到隱藏欄位。ElgDDNS 會自動查詢區域與記錄的 ID。
+2. 為這台裝置建立專屬的 [Cloudflare API 權杖](https://dash.cloudflare.com/profile/api-tokens)。授予 **Zone Read** 與 **DNS Write**（部分介面顯示 **DNS Edit**）權限，並將存取範圍限制在需要更新的區域。請勿使用 Global API Key。
+3. 執行上方任一指令。輸入一個完整主機名稱，或以半形逗號分隔多個名稱，例如 `example.com, home.example.com, nas.example.net`。將權杖貼到隱藏欄位。ElgDDNS 會自動查詢每個名稱的區域 ID 與記錄 ID。
 4. 核對偵測到的 IP 位址和即將套用的 DNS 變更。確認裝置、主機名稱和記錄類型都正確後再按 `Y`。若系統沒有可用的金鑰儲存區，請設定一組至少 12 個字元的專用通關密語來加密權杖。
 5. 若希望關閉終端機後繼續同步，看到 **Enable background updates?** 時按 `Y`。按 `Enter` 使用預設的 1 分鐘間隔，或輸入 **1 到 1440** 之間的整數，單位為分鐘，例如 `7` 或 `90`。看到 **You can close the terminal** 後再離開。
 
-**每份設定管理一個主機名稱**，最多包含一筆 A 記錄和一筆 AAAA 記錄。在控制面板按 `E` 可變更主機名稱或更換權杖。切換主機名稱後，程式會停止管理舊名稱，並保留它在 Cloudflare 上的記錄。
+**最多可管理 16 個網域和子網域**，共用本機的公用 IP 和同一個排程。每個名稱最多有一筆 A 記錄和一筆 AAAA 記錄。請逐一檢查，最後一次確認後才會寫入 DNS。使用不同權杖時，請依權杖分組新增。
+
+在總覽按 `E` 開啟 **Settings → Hostnames & tokens**，或在 CLI 同步後使用選單。按 `A` 新增、按 `E` 編輯名稱或權杖、按 `R` 停止在本機管理該名稱。Cloudflare 上的記錄會保留。在權杖欄位按 `Enter` 即可沿用所顯示名稱的權杖。
+
+**從 `v0.0.1` 升級？** 新增第二個名稱前，請更新排程使用的執行檔，並重新啟動舊的背景程序或服務。新版會自動讀取原本的單一名稱保管庫，舊版無法讀取含多個名稱的保管庫。
 
 ## 變更或停止背景更新
 
-開啟 `./elgddns tui`，先按 `S` (Settings) → `Enter` (Timer) 再按 `Y`。輸入新的間隔，按 `Enter` 保留畫面上的數值，或輸入 `0` 並確認以停止更新。互動式命令列也會在同步後詢問是否設定排程。選擇 `N` 保留現有設定。非互動式指令稿預設只同步一次。
+開啟 `./elgddns tui`，先按 `S` (Settings) → `Enter` (Timer) 再按 `Y`。輸入新的間隔，按 `Enter` 保留畫面上的數值，或輸入 `0` 並確認以停止更新。在 CLI 中，同步後選擇 `T` 即可設定排程。選擇 `N` 保留現有設定。非互動式指令稿預設只同步一次。
 
 **登出或重新開機前請查看 `Timer` 欄位。** 使用者排程可能需要重新登入才會恢復。若顯示 `Background / … min`，重新開機後請再次啟動背景程序。需持續運作的伺服器請參閱[開機自動執行](docs/en/services.md)及[各作業系統的排程方式](docs/en/operations.md#background-updates)（英文）。
 
@@ -59,8 +63,9 @@ cd target/release
 | `F3` | 暫停或繼續播放動畫 |
 | `F4` | 字元顯示異常時，在細緻像素與 ASCII 色塊之間切換 |
 | `↑` / `↓` 或滑鼠滾輪 | 捲動超出視窗範圍的內容 |
-| `U` | 立即檢查 DNS，即使 IP 已快取 |
-| `E` | 編輯設定並預覽變更 |
+| `U` | 立即檢查所有名稱，即使 IP 已快取 |
+| `E` | 開啟主機名稱清單 |
+| `←` / `→` | 在總覽切換主機名稱 |
 | `S` | 開啟 `Settings` 管理排程、主機名稱、權杖、顯示與滑鼠 |
 | `T` | 啟用背景更新、更改間隔或停止更新 |
 | `F` | 在總覽畫面切換彩色與單色 |
@@ -77,14 +82,14 @@ cd target/release
 - **現有記錄。** 透過 [PATCH](https://developers.cloudflare.com/api/dns/records/methods/edit/) 只更新 IP，保留 TTL 和代理設定。初次設定時，只管理已有記錄且裝置能偵測到的位址類型。
 - **新主機名稱。** 程式會根據網路連線狀況，建議建立 A、AAAA 或兩種記錄。**新記錄採用 DNS only，會公開 IP 位址。** TTL 設為 Auto。
 - **衝突。** 遇到 CNAME、同類型的重複記錄或記錄 ID 變更時，程式會停止受影響的更新。若某一種位址類型無法連線，另一種仍可同步。程式不會刪除記錄。
-- **IP 未變更。** 每次排程到期仍會向 Cloudflare 查詢 DNS，A 和 AAAA 共用一次查詢。僅在記錄不符時才寫入。**Last auto sync** 顯示上次背景同步成功的時間，**DNS verified** 顯示每筆記錄上次驗證成功的時間。
+- **IP 未變更。** 每次排程到期仍會向 Cloudflare 查詢 DNS，每個名稱的 A 和 AAAA 共用一次查詢。某個名稱出錯時，其他名稱仍會同步。僅在記錄不符時才寫入。**Last auto sync** 顯示上次背景同步成功的時間，**DNS verified** 顯示每筆記錄上次驗證成功的時間。
 - **偵測 IP。** OpenWrt 優先採用唯一的 WAN 公用 IPv4 位址。其他情況會透過 HTTPS 存取 [Cloudflare Trace](https://developers.cloudflare.com/fundamentals/reference/cdn-cgi-endpoint/) 診斷端點。若無法取得有效的 IP，該位址類型的 DNS 記錄會維持原狀。
 
 DDNS 不會開啟路由器連接埠，也無法繞過 CGNAT。若使用 VPN 或多條網路線路，請先核對偵測到的 IP 再確認。
 
 ## 本機資料與安全性
 
-資料存放於 `~/.elglabs/elgddns/`。`vault.bin` 加密儲存權杖和設定，`state.json` 快取 IP、記錄 ID 和驗證時間，`schedule.json` 儲存排程。鎖定檔可防止重複同步。權杖只會透過 HTTPS 傳送至 `api.cloudflare.com`。ELGLabs 沒有架設中繼伺服器。
+資料存放於 `~/.elglabs/elgddns/`。`vault.bin` 加密儲存所有權杖和設定，`state.json` 快取 IP、記錄識別碼的雜湊值、失敗標記和驗證時間，`schedule.json` 儲存排程。鎖定檔可防止重複同步。權杖只會透過 HTTPS 傳送至 `api.cloudflare.com`。ELGLabs 沒有架設中繼伺服器。
 
 請參閱[保護金鑰庫、更換權杖及移除排程（英文）](docs/en/operations.md)。若懷疑權杖外洩，請立即[在 Cloudflare 更新權杖](https://developers.cloudflare.com/fundamentals/api/how-to/roll-token/)。
 

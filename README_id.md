@@ -34,16 +34,20 @@ Di Windows, jalankan `.\target\release\elgddns.exe tui` dari direktori utama rep
 ## Hubungkan ke Cloudflare
 
 1. Pilih nama host khusus DDNS, misalnya `home.example.com`, di zona Cloudflare yang aktif. Masukkan nama domain internasional dalam format Punycode.
-2. Buat [token API Cloudflare](https://dash.cloudflare.com/profile/api-tokens) khusus untuk perangkat ini. Berikan izin **Zone Read** dan **DNS Write** (**DNS Edit** di beberapa dasbor). Batasi akses ke satu zona yang diperlukan. Jangan gunakan Global API Key.
-3. Jalankan salah satu perintah di bagian atas halaman. Masukkan nama host, lalu tempel token di kolom yang menyembunyikan input. ElgDDNS otomatis mencari ID zona dan ID catatan.
+2. Buat [token API Cloudflare](https://dash.cloudflare.com/profile/api-tokens) khusus untuk perangkat ini. Berikan izin **Zone Read** dan **DNS Write** (**DNS Edit** di beberapa dasbor). Batasi akses hanya ke zona yang perlu diperbarui. Jangan gunakan Global API Key.
+3. Jalankan salah satu perintah di atas. Masukkan satu nama atau beberapa nama lengkap yang dipisahkan koma, misalnya `example.com, home.example.com, nas.example.net`. Tempel token di kolom tersembunyi. ElgDDNS mencari ID zona dan ID catatan untuk setiap nama.
 4. Periksa alamat IP yang terdeteksi dan perubahan DNS yang diusulkan. Tekan `Y` hanya jika perangkat, nama host, dan jenis catatan sudah benar. Jika penyimpanan kunci sistem tidak tersedia, buat frasa sandi unik minimal 12 karakter untuk mengenkripsi token.
 5. Agar sinkronisasi berlanjut setelah terminal ditutup, tekan `Y` saat muncul **Enable background updates?** Tekan `Enter` untuk memakai interval bawaan 1 menit, atau masukkan bilangan bulat dari **1 hingga 1440** menit, misalnya `7` atau `90`. Tunggu sampai muncul **You can close the terminal** sebelum keluar.
 
-**Satu profil mengelola satu nama host** dengan maksimal satu catatan A dan satu AAAA. Tekan `E` di dasbor untuk mengubah nama host atau mengganti token. Setelah nama host diubah, ElgDDNS berhenti mengelola nama lama dan membiarkan catatannya di Cloudflare tetap utuh.
+**Hingga 16 domain dan subdomain** dapat menggunakan IP publik perangkat ini dan satu jadwal yang sama. Setiap nama dapat memiliki satu catatan A dan satu AAAA. Tinjau setiap nama. Perubahan DNS diterapkan setelah konfirmasi terakhir. Jika token berbeda, tambahkan nama dalam kelompok terpisah.
+
+Tekan `E` di dasbor untuk membuka **Settings → Hostnames & tokens**, atau gunakan menu CLI setelah sinkronisasi. Tekan `A` untuk menambah, `E` untuk mengedit nama atau token, dan `R` untuk berhenti mengelola nama di perangkat ini. Catatan di Cloudflare tetap ada. Tekan `Enter` di kolom token untuk menggunakan kembali token dari nama yang ditampilkan.
+
+**Beralih dari `v0.0.1`?** Perbarui program yang dijalankan oleh penjadwal dan mulai ulang proses atau layanan lama sebelum menambah nama kedua. Versi baru membuka brankas satu nama secara otomatis. Versi lama tidak dapat membaca brankas berisi beberapa nama.
 
 ## Ubah atau hentikan pembaruan latar belakang
 
-Buka `./elgddns tui`, tekan `S` (Settings) → `Enter` (Timer), lalu `Y`. Masukkan interval baru, tekan `Enter` untuk mempertahankan nilai yang ditampilkan, atau ketik `0` dan konfirmasikan untuk berhenti. CLI interaktif juga menanyakan jadwal setelah sinkronisasi. Pilih `N` untuk mempertahankan pengaturan saat ini. Dalam skrip noninteraktif, secara default CLI hanya menyinkronkan satu kali.
+Buka `./elgddns tui`, tekan `S` (Settings) → `Enter` (Timer), lalu `Y`. Masukkan interval baru, tekan `Enter` untuk mempertahankan nilai yang ditampilkan, atau ketik `0` dan konfirmasikan untuk berhenti. Di CLI, pilih `T` setelah sinkronisasi. Pilih `N` untuk mempertahankan pengaturan saat ini. Dalam skrip noninteraktif, secara default CLI hanya menyinkronkan satu kali.
 
 **Periksa baris `Timer` sebelum keluar dari akun atau memulai ulang perangkat.** Jadwal pengguna mungkin mengharuskan Anda masuk lagi. Jika muncul `Background / … min`, jalankan kembali proses latar belakang setelah perangkat dimulai ulang. Untuk server yang harus selalu aktif, lihat [cara menjalankan saat boot](docs/en/services.md) dan [penjadwalan per sistem operasi](docs/en/operations.md#background-updates) dalam bahasa Inggris.
 
@@ -59,8 +63,9 @@ Klik tombol jika terminal mendukung mouse. Menyeret kursor melintasi tombol akan
 | `F3` | Jeda atau lanjutkan animasi |
 | `F4` | Beralih antara piksel halus dan blok ASCII jika karakter rusak |
 | `↑` / `↓` atau roda mouse | Gulir jika isi tidak muat di layar |
-| `U` | Periksa DNS sekarang meskipun IP ada di cache |
-| `E` | Edit pengaturan dan tinjau perubahan |
+| `U` | Periksa semua nama sekarang, meski IP tersimpan di cache |
+| `E` | Buka daftar nama host |
+| `←` / `→` | Beralih nama di dasbor |
 | `S` | Buka `Settings` untuk mengatur jadwal, nama host, token, tampilan, dan mouse |
 | `T` | Aktifkan, ubah jadwal, atau hentikan pembaruan latar belakang |
 | `F` | Beralih antara tampilan berwarna dan monokrom di layar ringkasan |
@@ -77,14 +82,14 @@ Animasi dibatasi hingga 8 bingkai per detik, 4 melalui SSH, dan 2,5 pada MIPS. A
 - **Catatan yang sudah ada.** ElgDDNS menggunakan [PATCH](https://developers.cloudflare.com/api/dns/records/methods/edit/) untuk mengubah IP saja. TTL dan pengaturan proksi dipertahankan. Saat pertama kali disiapkan, aplikasi hanya mengelola jenis alamat yang sudah ada dan dapat dideteksi oleh perangkat.
 - **Nama host baru.** Bergantung pada koneksi, ElgDDNS mengusulkan pembuatan catatan A, AAAA, atau keduanya. **Catatan baru menggunakan DNS only sehingga IP publik dapat dilihat siapa saja.** TTL diatur ke Auto.
 - **Konflik.** CNAME, beberapa catatan dengan jenis yang sama, atau perubahan ID catatan akan menghentikan pembaruan terkait. Jika salah satu jenis IP kehilangan koneksi, jenis lainnya tetap dapat disinkronkan. ElgDDNS tidak pernah menghapus catatan.
-- **IP tetap.** Setiap pemeriksaan terjadwal tetap membaca DNS Cloudflare. A dan AAAA dibaca dalam satu permintaan. Hanya catatan yang berbeda yang diubah. **Last auto sync** menunjukkan waktu sinkronisasi latar belakang terakhir yang berhasil. **DNS verified** menunjukkan waktu verifikasi terakhir yang berhasil untuk setiap catatan.
+- **IP tetap.** Setiap pemeriksaan terjadwal tetap membaca DNS Cloudflare. Untuk tiap nama, A dan AAAA dibaca dalam satu permintaan. Jika satu nama gagal, sinkronisasi nama lain tetap berjalan. Hanya catatan yang berbeda yang diubah. **Last auto sync** menunjukkan waktu sinkronisasi latar belakang terakhir yang berhasil. **DNS verified** menunjukkan waktu verifikasi terakhir yang berhasil untuk setiap catatan.
 - **Deteksi IP.** Di OpenWrt, ElgDDNS mengutamakan alamat IPv4 publik pada WAN jika hanya ada satu. Dalam kondisi lain, aplikasi menggunakan layanan diagnostik [Cloudflare Trace](https://developers.cloudflare.com/fundamentals/reference/cdn-cgi-endpoint/) melalui HTTPS. Jika IP yang valid tidak ditemukan, DNS untuk jenis alamat tersebut tidak berubah.
 
 DDNS tidak membuka port router atau melewati CGNAT. Jika menggunakan VPN atau beberapa koneksi internet, periksa IP yang terdeteksi sebelum mengonfirmasi.
 
 ## Data lokal dan keamanan
 
-Berkas aplikasi disimpan di `~/.elglabs/elgddns/`. Berkas `vault.bin` menyimpan token dan konfigurasi dalam bentuk terenkripsi. Berkas `state.json` menyimpan cache IP, ID catatan, dan waktu verifikasi. Jadwal disimpan di `schedule.json`. Berkas pengunci mencegah pembaruan serentak. Token hanya dikirim ke `api.cloudflare.com` melalui HTTPS. ELGLabs tidak mengoperasikan server perantara.
+Berkas aplikasi disimpan di `~/.elglabs/elgddns/`. Berkas `vault.bin` menyimpan semua token dan konfigurasi dalam bentuk terenkripsi. Berkas `state.json` menyimpan cache IP, hash identitas catatan, penanda kegagalan, dan waktu verifikasi. Jadwal disimpan di `schedule.json`. Berkas pengunci mencegah pembaruan serentak. Token hanya dikirim ke `api.cloudflare.com` melalui HTTPS. ELGLabs tidak mengoperasikan server perantara.
 
 Lihat [cara melindungi penyimpanan kunci, mengganti token, dan menghapus jadwal](docs/en/operations.md) dalam bahasa Inggris. Jika menduga token bocor, segera [ganti token di Cloudflare](https://developers.cloudflare.com/fundamentals/api/how-to/roll-token/).
 

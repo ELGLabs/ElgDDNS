@@ -34,16 +34,20 @@ Windows’ta derlemeden sonra deponun kök dizininde `.\target\release\elgddns.e
 ## Cloudflare bağlantısı
 
 1. Cloudflare’da etkin olan bir bölgeden DDNS için ayrı bir ana makine adı seçin. Örneğin `home.example.com` kullanabilirsiniz. Uluslararası alan adlarını Punycode biçiminde girin.
-2. Bu cihaza özel bir [Cloudflare API belirteci](https://dash.cloudflare.com/profile/api-tokens) oluşturun. **Zone Read** ve **DNS Write** (bazı panellerde **DNS Edit**) izinlerini verin. Erişimi yalnızca gerekli bölgeyle sınırlandırın. Global API Key kullanmayın.
-3. Sayfanın başındaki iki komuttan birini çalıştırın. Ana makine adını girip belirteci içeriği gizlenen alana yapıştırın. ElgDDNS, bölge ve kayıt kimliklerini otomatik olarak bulur.
+2. Bu cihaza özel bir [Cloudflare API belirteci](https://dash.cloudflare.com/profile/api-tokens) oluşturun. **Zone Read** ve **DNS Write** (bazı panellerde **DNS Edit**) izinlerini verin. Erişimi yalnızca güncellenecek bölgelerle sınırlandırın. Global API Key kullanmayın.
+3. Yukarıdaki komutlardan birini çalıştırın. Tek bir ad veya `example.com, home.example.com, nas.example.net` gibi virgülle ayrılmış tam adlar girin. Belirteci gizli alana yapıştırın. ElgDDNS her adın bölge ve kayıt kimliklerini bulur.
 4. Algılanan IP adreslerini ve önerilen DNS değişikliklerini gözden geçirin. Yalnızca cihaz, ana makine adı ve kayıt türleri doğruysa `Y` tuşuna basın. Sistemin anahtar deposu kullanılamıyorsa belirteci şifrelemek için en az 12 karakterden oluşan benzersiz bir parola seçin.
 5. Terminal kapandıktan sonra da eşitlemenin sürmesi için **Enable background updates?** sorusuna `Y` ile yanıt verin. Varsayılan 1 dakikalık aralık için `Enter` tuşuna basın veya dakika cinsinden **1 ile 1440** arasında bir tam sayı girin. Örneğin `7` ya da `90` yazabilirsiniz. Çıkmadan önce **You can close the terminal** iletisini bekleyin.
 
-**Her profil tek bir ana makine adını yönetir.** Bu ad için en fazla bir A ve bir AAAA kaydı olabilir. Ana makine adını veya belirteci değiştirmek için panelde `E` tuşuna basın. Adı değiştirirseniz ElgDDNS önceki adı yönetmeyi bırakır. Cloudflare’daki eski kayıtlar korunur.
+**En fazla 16 alan adı ve alt alan adı** bu cihazın genel IP adresini ve tek bir zamanlamayı paylaşır. Her ad için en fazla bir A ve bir AAAA kaydı yönetilir. Her adı gözden geçirin. DNS değişiklikleri son onaydan sonra uygulanır. Farklı belirteçler kullanıyorsanız adları ayrı gruplar halinde ekleyin.
+
+Panelde `E` ile **Settings → Hostnames & tokens** bölümünü açın veya eşitlemeden sonra CLI menüsünü kullanın. `A` ile ad ekleyin, `E` ile adı ya da belirteci düzenleyin ve `R` ile bu cihazda bir adı yönetmeyi bırakın. Cloudflare kayıtları korunur. Belirteç alanında `Enter` tuşuna basarsanız gösterilen adın belirteci kullanılır.
+
+**`v0.0.1` sürümünden mi geçiyorsunuz?** İkinci adı eklemeden önce zamanlanmış görevin kullandığı programı güncelleyin ve eski arka plan işlemini veya hizmetini yeniden başlatın. Yeni sürüm tek adlı kasayı otomatik olarak açar. Eski sürümler birden fazla ad içeren kasayı okuyamaz.
 
 ## Arka plan güncellemelerini değiştirme veya durdurma
 
-`./elgddns tui` komutuyla paneli açın. Önce `S` (Settings) → `Enter` (Timer), sonra `Y` tuşuna basın. Yeni bir aralık girin, ekrandaki değeri korumak için `Enter` tuşuna basın veya durdurmak için `0` yazıp onaylayın. Etkileşimli komut satırı da eşitlemeden sonra zamanlamayı sorar. Mevcut ayarları korumak için `N` seçeneğini kullanın. Etkileşimsiz bir betikte varsayılan olarak tek bir eşitleme yapılır.
+`./elgddns tui` komutuyla paneli açın. Önce `S` (Settings) → `Enter` (Timer), sonra `Y` tuşuna basın. Yeni bir aralık girin, ekrandaki değeri korumak için `Enter` tuşuna basın veya durdurmak için `0` yazıp onaylayın. CLI içinde eşitlemeden sonra `T` seçeneğini kullanın. Mevcut ayarları korumak için `N` seçeneğini kullanın. Etkileşimsiz bir betikte varsayılan olarak tek bir eşitleme yapılır.
 
 **Oturumu kapatmadan veya cihazı yeniden başlatmadan önce `Timer` satırına bakın.** Kullanıcı hesabına bağlı görevler için tekrar oturum açmanız gerekebilir. `Background / … min` görünüyorsa cihaz yeniden başladıktan sonra arka plan işlemini tekrar başlatın. Kesintisiz çalışması gereken sunucular için [açılışta çalıştırma](docs/en/services.md) ve [işletim sistemine göre zamanlama](docs/en/operations.md#background-updates) kılavuzlarına bakın (İngilizce).
 
@@ -59,8 +63,9 @@ Terminaliniz fareyi destekliyorsa düğmelere tıklayabilirsiniz. Düğme üzeri
 | `F3` | Animasyonu duraklatır veya sürdürür |
 | `F4` | Karakterler bozuk görünüyorsa ayrıntılı pikseller ile ASCII blokları arasında geçiş yapar |
 | `↑` / `↓` veya fare tekerleği | Pencereye sığmayan içeriği kaydırır |
-| `U` | IP önbellekte olsa bile DNS’i hemen kontrol eder |
-| `E` | Ayarları düzenler ve değişiklikleri önizler |
+| `U` | IP önbellekte olsa bile tüm adları hemen denetler |
+| `E` | Ana makine adları listesini açar |
+| `←` / `→` | Genel bakışta adlar arasında geçiş yapar |
 | `S` | Zamanlama, ana makine adı, belirteç, görünüm ve fare için `Settings` menüsünü açar |
 | `T` | Arka plan güncellemelerini başlatır, zamanlamayı değiştirir veya durdurur |
 | `F` | Genel bakış ekranında renkli ve tek renkli görünüm arasında geçiş yapar |
@@ -77,14 +82,14 @@ Animasyon hızı saniyede en fazla 8 kare, SSH üzerinden 4 kare, MIPS üzerinde
 - **Mevcut kayıtlar.** ElgDDNS [PATCH](https://developers.cloudflare.com/api/dns/records/methods/edit/) ile yalnızca IP’yi değiştirir. TTL ve proxy ayarları korunur. İlk kurulumda yalnızca mevcut kayıtlarda bulunan ve cihazın algılayabildiği adres ailelerini yönetir.
 - **Yeni ana makine adları.** Bağlantıya göre A, AAAA veya her iki kaydın oluşturulması önerilir. **Yeni kayıtlar DNS only modunu kullanır ve genel IP adresini herkese açık hâle getirir.** TTL değeri Auto olarak ayarlanır.
 - **Çakışmalar.** CNAME, aynı türde birden fazla kayıt veya kayıt kimliğinde değişiklik olması ilgili güncellemeyi engeller. Bir adres ailesinin bağlantısı kesilirse diğerinin eşitlemesi sürebilir. ElgDDNS hiçbir kaydı silmez.
-- **IP değişmezse.** Her zamanlanmış kontrolde Cloudflare DNS kayıtları okunur. A ve AAAA için tek sorgu yapılır. Yalnızca eşleşmeyen kayıtlar güncellenir. **Last auto sync** son başarılı otomatik eşitlemeyi, **DNS verified** ise her kaydın en son ne zaman başarıyla doğrulandığını gösterir.
+- **IP değişmezse.** Her zamanlanmış kontrolde Cloudflare DNS kayıtları okunur. Her ad için A ve AAAA tek sorguda alınır. Bir addaki hata diğerlerinin eşitlenmesini engellemez. Yalnızca eşleşmeyen kayıtlar güncellenir. **Last auto sync** son başarılı otomatik eşitlemeyi, **DNS verified** ise her kaydın en son ne zaman başarıyla doğrulandığını gösterir.
 - **IP algılama.** OpenWrt’te WAN tarafında tek bir genel IPv4 adresi varsa bu adres tercih edilir. Diğer durumlarda HTTPS üzerinden [Cloudflare Trace](https://developers.cloudflare.com/fundamentals/reference/cdn-cgi-endpoint/) tanılama hizmeti kullanılır. Geçerli bir IP alınamazsa ilgili adres ailesinin DNS kayıtları korunur.
 
 DDNS yönlendiricide bağlantı noktası açmaz ve CGNAT kısıtlamalarını aşmaz. VPN veya birden fazla internet bağlantısı kullanıyorsanız onaylamadan önce algılanan IP’yi kontrol edin.
 
 ## Yerel veriler ve güvenlik
 
-ElgDDNS dosyalarını `~/.elglabs/elgddns/` dizininde saklar. Şifreli `vault.bin` dosyası belirteci ve yapılandırmayı içerir. `state.json` IP adreslerini, kayıt kimliklerini ve doğrulama zamanlarını önbelleğe alır. `schedule.json` zamanlamayı saklar. Kilit dosyaları eş zamanlı güncellemeleri önler. Belirteç yalnızca HTTPS üzerinden `api.cloudflare.com` adresine gönderilir. ELGLabs aracı sunucu işletmez.
+ElgDDNS dosyalarını `~/.elglabs/elgddns/` dizininde saklar. Şifreli `vault.bin` dosyası belirteçleri ve yapılandırmayı içerir. `state.json` IP adreslerini, kayıt kimliklerinin özetlerini, hata durumlarını ve doğrulama zamanlarını önbelleğe alır. `schedule.json` zamanlamayı saklar. Kilit dosyaları eş zamanlı güncellemeleri önler. Belirteç yalnızca HTTPS üzerinden `api.cloudflare.com` adresine gönderilir. ELGLabs aracı sunucu işletmez.
 
 [Kasa koruması, belirteç değiştirme ve zamanlanmış görevi kaldırma kılavuzuna](docs/en/operations.md) bakın (İngilizce). Belirtecin sızdığından şüpheleniyorsanız hemen [Cloudflare üzerinden yenileyin](https://developers.cloudflare.com/fundamentals/api/how-to/roll-token/).
 

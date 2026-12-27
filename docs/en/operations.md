@@ -8,8 +8,8 @@ Each OS account has its own `~/.elglabs/elgddns/` directory. On Windows, `~` ref
 
 | File | Contents |
 | --- | --- |
-| `vault.bin` | API token, hostname, zone ID and record IDs encrypted together with XChaCha20-Poly1305 |
-| `state.json` | Plaintext cache of IP addresses, record IDs, verification times and the last successful automatic sync |
+| `vault.bin` | Each hostname, its API token, zone ID and record IDs encrypted together with XChaCha20-Poly1305 |
+| `state.json` | Plaintext cache of IPs, hashed zone and record identifiers, failure flags, verification times and the last successful automatic sync |
 | `schedule.json` | Mode, interval in minutes, timing reference and last background check status. The detached worker keeps time in RAM and writes only its first result and changes between success and failure to limit flash wear. No token |
 | `worker.lock` | Exclusive lock for the background worker or service. The file can remain after the process stops |
 | `sync.lock` | Prevents concurrent syncs. The OS releases the lock when the process exits |
@@ -24,17 +24,28 @@ On Unix, the app creates private directories with mode `0700` and files with mod
 
 Encryption protects a copied vault file. The running process needs the token in memory to call Cloudflare. Anyone with full control of the device or unlocked session may be able to read it. A token with DNS write access can change other records in the same zone. Use a separate token for each device.
 
+## Manage multiple names
+
+Enter a comma-separated list of full DNS names, for example `example.com, home.example.com, nas.example.net`. All names share this device’s detected public addresses and one schedule. Each name has its own zone, selected A or AAAA records and token. One vault holds up to 16 names. Enter internationalized names in Punycode.
+
+- **Add names** with `E` → `A` in the dashboard or `A` in the CLI menu after sync. Every name in one batch uses the same token. Press `Enter` at the token prompt to reuse the indicated token, or paste a new one. In the dashboard the selected name supplies the default token. The CLI offers the first name’s token.
+- **Review each change** before the final confirmation. Declining any preview cancels the batch. The app checks all previews again before writing. If a later Cloudflare request fails, earlier DNS writes can remain in place. Check the affected records and retry. The previous local configuration stays intact if the DNS step fails.
+- **Check status** with `←` and `→` on the overview. Press `E` for the list, select a row and press `Enter` to view the full name and each record’s last verification. A failed name does not block the others. Press `U` to check all names and see the first error.
+- **Stop managing a name** with `R` in the list or CLI menu and confirm. This leaves the records in Cloudflare. To replace the last remaining name use `E` to edit it. To pause background sync, stop the timer.
+
+**Upgrading from `v0.0.1`** requires no token entry. Before adding the second name, update the executable invoked by the timer. Stop any old detached worker and enable it again with the new build. Restart supervised services with the new executable. Older binaries cannot read the multi-name vault. Returning to a single name restores the original vault format.
+
 ## Replace a token or recover a profile
 
 1. If you suspect a leak, [revoke or rotate the token in Cloudflare](https://developers.cloudflare.com/fundamentals/api/how-to/roll-token/) immediately.
-2. Open `./elgddns tui`, unlock the vault and press `E`. Re-enter the hostname and the new token. Review and confirm the proposed changes. Only a completed setup replaces the old vault.
+2. In `./elgddns tui`, press `E`, select the name and press `E` again. In the CLI or Lite build, choose `E` after sync. Keep the name with `Enter`, paste the new token and confirm the preview. Repeat for every name that used the old token.
 3. Press `U` to verify against Cloudflare. The scheduled task should run under the account that created the vault.
 
-If the vault is inaccessible or you use CLI Lite, stop the schedule and move `~/.elglabs/elgddns/` to a private backup location. Run `./elgddns` again to start setup. Keep the parent `~/.elglabs/` directory intact because other applications may use it.
+If the vault is inaccessible, stop the schedule and move `~/.elglabs/elgddns/` to a private backup location. Run `./elgddns` again to start setup. Keep the parent `~/.elglabs/` directory intact because other applications may use it.
 
 ## Background updates
 
-Run `./elgddns` in a terminal or open `./elgddns tui` and press `S` for **Settings**, then `Enter` for **Timer**. Use `T` as a direct shortcut. Choose `Y` to edit the schedule. Enter a whole number from 1 to 1440 for the number of minutes between IP checks. Pressing `Enter` uses 1 minute on first setup and keeps the displayed interval on later visits. To disable an existing schedule, enter `0` and confirm with `Y`. Choose `N` to leave it unchanged. Pressing `Q` to exit the dashboard leaves the schedule running.
+Run `./elgddns` in a terminal and select `T` after sync, or open `./elgddns tui` and press `S` for **Settings**, then `Enter` for **Timer**. Use `T` as a direct shortcut. Choose `Y` to edit the schedule. Enter a whole number from 1 to 1440 for the number of minutes between IP checks. Pressing `Enter` uses 1 minute on first setup and keeps the displayed interval on later visits. To disable an existing schedule, enter `0` and confirm with `Y`. Choose `N` to leave it unchanged. Pressing `Q` to exit the dashboard leaves the schedule running.
 
 | Mode | After closing the terminal | After logout or reboot |
 | --- | --- | --- |
@@ -51,7 +62,7 @@ For a passphrase-only worker, the parent sends the key once over a pipe. The wor
 
 **Reading the overview.** `Last auto sync` advances only when all records in a background run succeed. `DNS verified` shows each record’s most recent verification, including manual checks with `U`. The dashboard reloads the local data every 5 seconds. After an upgrade, the automatic timestamp appears after the first successful background run.
 
-Each due background check uses one Cloudflare DNS lookup for both A and AAAA. A match only updates the local timestamps. If someone edits the IP of a managed record without changing its ID, the next run restores the device’s IP. Use a dedicated DDNS hostname. One-off CLI runs may use cached results for up to 6 hours if the IP stays the same.
+Each run detects each required public IP family once. Each due background check uses one Cloudflare DNS lookup per hostname for both A and AAAA. A match only updates the local timestamps. If someone edits the IP of a managed record without changing its ID, the next run restores the device’s IP. Use a dedicated DDNS hostname. One-off CLI runs may use cached results for up to 6 hours if the IP stays the same. A failed record is retried on the next run. Editing the list resets the time of the last successful automatic sync until the new set passes a full background check.
 
 **Read the `Timer` line.** `Off` means no schedule is enabled. `Stopped` means the worker has exited. `last check failed` indicates an unsuccessful check. For an OS schedule, `overdue` means more than one interval plus 90 seconds has elapsed. The scheduler name reflects the saved configuration. Inspect the actual job with `systemctl --user status elgddns.timer`, `crontab -l`, `launchctl print "gui/$(id -u)/org.elglabs.elgddns"` or the `ELGLabs-elgddns` task in Windows Task Scheduler.
 
@@ -65,7 +76,7 @@ On OpenWrt, move `95-elgddns` out of `/etc/hotplug.d/iface/` if you also want to
 
 - **Zone missing.** Check that the zone is active, the token is scoped to it and the token can read the zone.
 - **Duplicate records.** Use a dedicated DDNS hostname. Avoid overwriting a load-balanced group of records.
-- **Record ID changed.** Review the record in Cloudflare, then reconnect with `E`. Scheduled runs do not recreate deleted records.
+- **Record ID changed.** Review the record in Cloudflare, then select the affected name in the list and edit it with `E`. Scheduled runs do not recreate deleted records.
 - **HTTPS failed.** Check the system clock, DNS, connectivity and the CA bundle for libcurl. The app ignores proxy environment variables.
 - **Updated but unreachable.** Check DNS caches, firewall rules, port forwarding and CGNAT. Public queries for a proxied record may return Cloudflare IPs.
 

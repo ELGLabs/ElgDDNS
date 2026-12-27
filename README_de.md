@@ -34,16 +34,20 @@ Unter Windows startest du das Programm nach dem Kompilieren mit `.\target\releas
 ## Mit Cloudflare verbinden
 
 1. Wähle in einer aktiven Cloudflare-Zone einen eigenen Hostnamen für DDNS, etwa `home.example.com`. Gib internationalisierte Domainnamen im Punycode-Format ein.
-2. Erstelle ein eigenes [Cloudflare-API-Token](https://dash.cloudflare.com/profile/api-tokens) für dieses Gerät. Erteile die Berechtigungen **Zone Read** und **DNS Write** (in manchen Ansichten **DNS Edit**). Beschränke den Zugriff auf die benötigte Zone. Verwende keinen Global API Key.
-3. Führe einen der beiden Befehle am Seitenanfang aus. Gib den Hostnamen ein und füge das Token in das verdeckte Eingabefeld ein. ElgDDNS ermittelt die IDs der Zone und der Einträge automatisch.
+2. Erstelle ein eigenes [Cloudflare-API-Token](https://dash.cloudflare.com/profile/api-tokens) für dieses Gerät. Erteile die Berechtigungen **Zone Read** und **DNS Write** (in manchen Ansichten **DNS Edit**). Beschränke den Zugriff auf die benötigten Zonen. Verwende keinen Global API Key.
+3. Führe einen der beiden Befehle oben aus. Gib einen Namen oder mehrere durch Kommas getrennte Namen ein, etwa `example.com, home.example.com, nas.example.net`. Füge das Token in das verdeckte Feld ein. ElgDDNS ermittelt für jeden Namen die IDs der Zone und der Einträge.
 4. Prüfe die erkannten IP-Adressen und die vorgeschlagenen DNS-Änderungen. Drücke `Y` nur, wenn Gerät, Hostname und Eintragstypen stimmen. Ist kein Schlüsselspeicher verfügbar, wähle eine eigene Passphrase mit mindestens 12 Zeichen, um das Token zu verschlüsseln.
 5. Damit die Synchronisierung nach dem Schließen des Terminals weiterläuft, antworte auf **Enable background updates?** mit `Y`. Drücke `Enter` für das Standardintervall von 1 Minute oder gib eine ganze Zahl zwischen **1 und 1440** Minuten ein, etwa `7` oder `90`. Warte vor dem Beenden auf **You can close the terminal**.
 
-**Jedes Profil verwaltet einen Hostnamen** mit höchstens einem A- und einem AAAA-Eintrag. Mit `E` kannst du im Dashboard den Hostnamen ändern oder das Token ersetzen. Bei einem Wechsel verwaltet ElgDDNS den alten Hostnamen nicht mehr. Seine Einträge bei Cloudflare bleiben erhalten.
+**Bis zu 16 Domains und Subdomains** nutzen die öffentliche IP dieses Geräts und denselben Zeitplan. Pro Name sind je ein A- und ein AAAA-Eintrag möglich. Prüfe jeden Namen einzeln. Erst die letzte Bestätigung übernimmt die DNS-Änderungen. Füge Namen mit unterschiedlichen Tokens in getrennten Gruppen hinzu.
+
+Öffne im Dashboard mit `E` den Menüpunkt **Settings → Hostnames & tokens** oder nutze nach der Synchronisierung das CLI-Menü. Mit `A` fügst du Namen hinzu, mit `E` änderst du einen Namen oder sein Token und mit `R` beendest du die lokale Verwaltung eines Namens. Die Einträge bei Cloudflare bleiben erhalten. Mit `Enter` im Token-Feld übernimmst du das Token des angezeigten Namens.
+
+**Umstieg von `v0.0.1`?** Aktualisiere vor dem zweiten Namen die ausführbare Datei der geplanten Aufgabe und starte alte Hintergrundprozesse oder Dienste neu. Die neue Version öffnet den bisherigen Tresor automatisch. Ältere Versionen können Tresore mit mehreren Namen nicht lesen.
 
 ## Hintergrundaktualisierungen ändern oder beenden
 
-Öffne `./elgddns tui` und drücke erst `S` (Settings) → `Enter` (Timer), dann `Y`. Gib ein neues Intervall ein, behalte mit `Enter` den angezeigten Wert bei oder gib `0` ein und bestätige, um die Aktualisierungen zu beenden. Auch die interaktive Befehlszeile fragt nach der Synchronisierung nach dem Zeitplan. Mit `N` bleiben die Einstellungen unverändert. In einem nicht interaktiven Skript synchronisiert die CLI standardmäßig nur einmal.
+Öffne `./elgddns tui` und drücke erst `S` (Settings) → `Enter` (Timer), dann `Y`. Gib ein neues Intervall ein, behalte mit `Enter` den angezeigten Wert bei oder gib `0` ein und bestätige, um die Aktualisierungen zu beenden. Wähle in der CLI nach der Synchronisierung `T`. Mit `N` bleiben die Einstellungen unverändert. In einem nicht interaktiven Skript synchronisiert die CLI standardmäßig nur einmal.
 
 **Prüfe vor dem Abmelden oder Neustarten die Zeile `Timer`.** Bei benutzergebundenen Aufgaben musst du dich eventuell erneut anmelden. Steht dort `Background / … min`, starte den Hintergrundprozess nach einem Neustart erneut. Für Server im Dauerbetrieb findest du hier die englischen Anleitungen zum [Start beim Hochfahren](docs/en/services.md) und zur [Zeitplanung je Betriebssystem](docs/en/operations.md#background-updates).
 
@@ -59,8 +63,9 @@ Wenn dein Terminal die Maus unterstützt, kannst du Schaltflächen anklicken. Zi
 | `F3` | Animation anhalten oder fortsetzen |
 | `F4` | Bei Darstellungsfehlern zwischen feinen Pixeln und ASCII-Blöcken wechseln |
 | `↑` / `↓` oder Mausrad | Scrollen, wenn der Inhalt nicht ins Fenster passt |
-| `U` | DNS sofort prüfen, auch wenn die IP im Cache steht |
-| `E` | Einstellungen bearbeiten und Änderungen prüfen |
+| `U` | Alle Namen sofort prüfen, auch bei zwischengespeicherter IP |
+| `E` | Liste der Hostnamen öffnen |
+| `←` / `→` | In der Übersicht zwischen Namen wechseln |
 | `S` | `Settings` für Zeitplan, Hostnamen, Token, Anzeige und Maus öffnen |
 | `T` | Hintergrundaktualisierungen aktivieren, ändern oder beenden |
 | `F` | In der Übersicht zwischen Farbe und Schwarz-Weiß wechseln |
@@ -77,14 +82,14 @@ Die Animation läuft mit höchstens 8 Bildern pro Sekunde, über SSH mit 4 und a
 - **Bestehende Einträge.** ElgDDNS ändert per [PATCH](https://developers.cloudflare.com/api/dns/records/methods/edit/) nur die IP. TTL und Proxy-Einstellungen bleiben erhalten. Bei der Einrichtung übernimmt es nur bereits vorhandene Adressfamilien, die das Gerät erkennen kann.
 - **Neue Hostnamen.** Je nach Verbindung schlägt ElgDDNS einen A-Eintrag, einen AAAA-Eintrag oder beides vor. **Neue Einträge verwenden DNS only und machen die öffentliche IP sichtbar.** Die TTL steht auf Auto.
 - **Konflikte.** Ein CNAME, mehrere Einträge desselben Typs oder eine geänderte Eintrags-ID verhindern die betroffene Aktualisierung. Wenn eine Adressfamilie die Verbindung verliert, kann die andere weiter synchronisieren. ElgDDNS löscht keine Einträge.
-- **Unveränderte IP.** Jede fällige Prüfung fragt das DNS bei Cloudflare ab. Eine Anfrage genügt für A und AAAA. Nur abweichende Einträge werden geändert. **Last auto sync** zeigt die letzte erfolgreiche automatische Synchronisierung an, **DNS verified** die letzte erfolgreiche Prüfung des jeweiligen Eintrags.
+- **Unveränderte IP.** Jede fällige Prüfung fragt das DNS bei Cloudflare ab. Pro Name genügt eine Anfrage für A und AAAA. Fehler bei einem Namen blockieren die übrigen nicht. Nur abweichende Einträge werden geändert. **Last auto sync** zeigt die letzte erfolgreiche automatische Synchronisierung an, **DNS verified** die letzte erfolgreiche Prüfung des jeweiligen Eintrags.
 - **IP-Erkennung.** Unter OpenWrt bevorzugt ElgDDNS die öffentliche IPv4-Adresse am WAN, sofern es genau eine gibt. Andernfalls nutzt es den Diagnosedienst [Cloudflare Trace](https://developers.cloudflare.com/fundamentals/reference/cdn-cgi-endpoint/) über HTTPS. Lässt sich keine gültige IP ermitteln, bleiben die DNS-Einträge der jeweiligen Adressfamilie unverändert.
 
 DDNS öffnet keine Router-Ports und umgeht kein CGNAT. Prüfe bei einem VPN oder mehreren Internetanschlüssen die erkannte IP vor dem Bestätigen.
 
 ## Lokale Daten und Sicherheit
 
-ElgDDNS speichert seine Dateien in `~/.elglabs/elgddns/`. Die verschlüsselte Datei `vault.bin` enthält das Token und die Konfiguration. `state.json` speichert IP-Adressen, Eintrags-IDs und Prüfzeitpunkte zwischen. `schedule.json` enthält den Zeitplan. Sperrdateien verhindern gleichzeitige Aktualisierungen. Das Token wird ausschließlich über HTTPS an `api.cloudflare.com` gesendet. ELGLabs betreibt keinen Vermittlungsserver.
+ElgDDNS speichert seine Dateien in `~/.elglabs/elgddns/`. Die verschlüsselte Datei `vault.bin` enthält die Tokens und die Konfiguration. `state.json` speichert IP-Adressen, Hashwerte der Eintragskennungen, Fehlerstatus und Prüfzeitpunkte zwischen. `schedule.json` enthält den Zeitplan. Sperrdateien verhindern gleichzeitige Aktualisierungen. Das Token wird ausschließlich über HTTPS an `api.cloudflare.com` gesendet. ELGLabs betreibt keinen Vermittlungsserver.
 
 Die [Anleitung zum Schutz des Tresors, zum Tokenwechsel und zum Entfernen des Zeitplans](docs/en/operations.md) ist auf Englisch verfügbar. Falls das Token in fremde Hände geraten sein könnte, [ersetze es sofort bei Cloudflare](https://developers.cloudflare.com/fundamentals/api/how-to/roll-token/).
 

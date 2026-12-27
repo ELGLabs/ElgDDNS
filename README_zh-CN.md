@@ -34,16 +34,20 @@ cd target/release
 ## 连接 Cloudflare
 
 1. 在已激活的 Cloudflare 区域中选一个专用于 DDNS 的主机名，例如 `home.example.com`。国际化域名请使用 Punycode 格式。
-2. 为这台设备单独创建 [Cloudflare API 令牌](https://dash.cloudflare.com/profile/api-tokens)。授予 **Zone Read** 和 **DNS Write**（部分界面显示为 **DNS Edit**）权限，并将范围限制在所需的一个区域。请勿使用 Global API Key。
-3. 运行本页开头的任一命令，输入主机名，然后把令牌粘贴到隐藏输入框中。ElgDDNS 会自动查找区域 ID 和记录 ID。
+2. 为这台设备单独创建 [Cloudflare API 令牌](https://dash.cloudflare.com/profile/api-tokens)。授予 **Zone Read** 和 **DNS Write**（部分界面显示为 **DNS Edit**）权限，并将范围限制在需要更新的区域。请勿使用 Global API Key。
+3. 运行上面的任一命令。输入一个完整主机名，或用英文逗号分隔多个名称，例如 `example.com, home.example.com, nas.example.net`。将令牌粘贴到隐藏输入框中。ElgDDNS 会自动查找每个名称的区域 ID 和记录 ID。
 4. 核对检测到的 IP 地址及即将应用的 DNS 更改。确认设备、主机名和记录类型都正确后再按 `Y`。如果系统没有可用的密钥库，请设置一个至少包含 12 个字符的专用密码来加密令牌。
 5. 若要在关闭终端后继续同步，看到 **Enable background updates?** 时按 `Y`。按 `Enter` 使用默认的 1 分钟间隔，或输入 **1 到 1440** 之间的整数，单位为分钟，例如 `7` 或 `90`。等到出现 **You can close the terminal** 后再退出。
 
-**每份配置管理一个主机名**，最多包含一条 A 记录和一条 AAAA 记录。在面板中按 `E` 可更改主机名或替换令牌。切换主机名后，程序会停止管理旧主机名，保留它在 Cloudflare 上的记录。
+**最多可管理 16 个域名和子域名**，共用本机的公网 IP 和同一个定时任务。每个名称最多有一条 A 记录和一条 AAAA 记录。请逐个查看，最后一次确认后才会写入 DNS。使用不同令牌时，请按令牌分组添加。
+
+在概览中按 `E` 打开 **Settings → Hostnames & tokens**，或在 CLI 同步后使用菜单。按 `A` 添加，按 `E` 修改名称或令牌，按 `R` 停止在本机管理该名称。Cloudflare 上的记录会保留。在令牌输入框按 `Enter` 可沿用所显示名称的令牌。
+
+**从 `v0.0.1` 升级？** 添加第二个名称前，请更新定时任务调用的程序，并重启旧的后台进程或服务。新版会自动读取原来的单名称密钥库，旧版无法读取包含多个名称的密钥库。
 
 ## 修改或停止后台更新
 
-打开 `./elgddns tui`，按 `S` (Settings) → `Enter` (Timer) 再按 `Y`。输入新间隔，按 `Enter` 可保留当前值，输入 `0` 并确认可停止任务。交互式命令行也会在同步后询问是否设置定时任务。选择 `N` 保持原有设置。非交互式脚本默认只同步一次。
+打开 `./elgddns tui`，按 `S` (Settings) → `Enter` (Timer) 再按 `Y`。输入新间隔，按 `Enter` 可保留当前值，输入 `0` 并确认可停止任务。在 CLI 中，同步后选择 `T` 即可设置定时任务。选择 `N` 保持原有设置。非交互式脚本默认只同步一次。
 
 **注销或重启前请查看 `Timer` 一行。** 用户级任务可能需要重新登录才能恢复。如果显示 `Background / … min`，重启后需重新启动后台进程。需要持续运行的服务器请参阅[开机自启](docs/en/services.md)和[各系统的调度方式](docs/en/operations.md#background-updates)（英文）。
 
@@ -59,8 +63,9 @@ cd target/release
 | `F3` | 暂停或恢复动画 |
 | `F4` | 字符显示异常时，在精细像素和 ASCII 色块之间切换 |
 | `↑` / `↓` 或滚轮 | 内容超出窗口时滚动 |
-| `U` | 立即核对 DNS，即使 IP 已缓存 |
-| `E` | 修改配置并预览更改 |
+| `U` | 立即检查所有名称，即使 IP 已缓存 |
+| `E` | 打开主机名列表 |
+| `←` / `→` | 在概览中切换主机名 |
 | `S` | 打开 `Settings`，管理定时任务、主机名、令牌、显示和鼠标 |
 | `T` | 启用后台更新、修改间隔或停止更新 |
 | `F` | 在概览页面切换彩色和单色 |
@@ -77,14 +82,14 @@ cd target/release
 - **已有记录。** 通过 [PATCH](https://developers.cloudflare.com/api/dns/records/methods/edit/) 仅更新 IP，保留 TTL 和代理设置。首次配置时只接管已有记录且设备能检测到的地址类型。
 - **新主机名。** 根据网络连接情况，程序会建议创建 A、AAAA 或两者。**新记录使用 DNS only，公网 IP 会公开。** TTL 设为 Auto。
 - **冲突。** 遇到 CNAME、同类型重复记录或记录 ID 变化时，程序会停止相关更新。某一地址类型断网时，另一种仍可同步。程序不会删除记录。
-- **IP 未变。** 每次到期仍会向 Cloudflare 查询 DNS，A 和 AAAA 共用一次查询。仅当记录不符时才写入。**Last auto sync** 显示上次后台同步成功的时间，**DNS verified** 显示每条记录上次验证成功的时间。
+- **IP 未变。** 每次到期仍会向 Cloudflare 查询 DNS，每个名称的 A 和 AAAA 共用一次查询。一个名称出错时，其他名称仍会同步。仅当记录不符时才写入。**Last auto sync** 显示上次后台同步成功的时间，**DNS verified** 显示每条记录上次验证成功的时间。
 - **IP 检测。** OpenWrt 优先使用唯一的 WAN 公网 IPv4 地址。其他情况通过 HTTPS 访问 [Cloudflare Trace](https://developers.cloudflare.com/fundamentals/reference/cdn-cgi-endpoint/) 诊断端点。如果未能获取有效 IP，该地址类型的 DNS 记录会保持不变。
 
 DDNS 不会打开路由器端口，也不能绕过 CGNAT。使用 VPN 或多条网络线路时，请在确认前核对检测到的 IP。
 
 ## 本地数据与安全
 
-数据存放在 `~/.elglabs/elgddns/`。`vault.bin` 加密保存令牌和配置，`state.json` 缓存 IP、记录 ID 和验证时间，`schedule.json` 保存定时设置。锁文件防止重复同步。令牌仅通过 HTTPS 发往 `api.cloudflare.com`。ELGLabs 不提供中转服务器。
+数据存放在 `~/.elglabs/elgddns/`。`vault.bin` 加密保存所有令牌和配置，`state.json` 缓存 IP、记录标识的哈希值、失败标记和验证时间，`schedule.json` 保存定时设置。锁文件防止重复同步。令牌仅通过 HTTPS 发往 `api.cloudflare.com`。ELGLabs 不提供中转服务器。
 
 参阅[密钥库保护、替换令牌和移除任务（英文）](docs/en/operations.md)。如果怀疑令牌泄露，请立即[在 Cloudflare 中轮换令牌](https://developers.cloudflare.com/fundamentals/api/how-to/roll-token/)。
 

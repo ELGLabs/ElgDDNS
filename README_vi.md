@@ -34,16 +34,20 @@ Trên Windows, sau khi biên dịch, chạy `.\target\release\elgddns.exe tui` t
 ## Kết nối Cloudflare
 
 1. Chọn một tên riêng cho DDNS, ví dụ `home.example.com`. Zone chứa tên này phải hoạt động trên Cloudflare. Nếu dùng tên miền có dấu, nhập dạng Punycode.
-2. Trong [Cloudflare API Tokens](https://dash.cloudflare.com/profile/api-tokens), tạo một token cho thiết bị. Cấp **Zone Read** và **DNS Write** (hoặc **DNS Edit** trên một số giao diện). Giới hạn tài nguyên trong đúng zone. Không dùng Global API Key.
-3. Chạy một trong hai lệnh ở đầu trang. Nhập hostname rồi dán token vào trường ẩn. Chương trình tự tìm Zone ID và Record ID.
+2. Trong [Cloudflare API Tokens](https://dash.cloudflare.com/profile/api-tokens), tạo một token cho thiết bị. Cấp **Zone Read** và **DNS Write** (hoặc **DNS Edit** trên một số giao diện). Chỉ cấp quyền trên những zone chứa tên cần cập nhật. Không dùng Global API Key.
+3. Chạy một trong hai lệnh trên. Nhập một tên hoặc nhiều tên cách nhau bằng dấu phẩy, ví dụ `example.com, home.example.com, nas.example.net`. Dán token vào ô ẩn. ElgDDNS tự tìm Zone ID và Record ID cho từng tên.
 4. Đọc địa chỉ và những thay đổi sắp áp dụng. Chỉ chọn `Y` khi đúng máy, đúng tên và đúng loại bản ghi. Nếu không có kho khóa hệ thống, tạo mật khẩu riêng dài ít nhất 12 ký tự để mã hóa token.
 5. Để đồng bộ khi đóng terminal, chọn `Y` tại **Enable background updates?**. Nhấn `Enter` để dùng 1 phút hoặc nhập số phút từ **1 đến 1440**, ví dụ `7` hay `90`. Chờ thông báo **You can close the terminal** rồi thoát.
 
-**Một cấu hình quản lý một hostname** với tối đa một bản ghi A và một AAAA. Dùng phím `E` trong TUI để đổi hostname hoặc thay token. Đổi cấu hình sẽ ngừng quản lý tên cũ và giữ nguyên bản ghi cũ trên Cloudflare.
+**Tối đa 16 tên miền và tên miền phụ** dùng chung IP công cộng của máy và một lịch nền. Mỗi tên có thể có một bản ghi A và một AAAA. Xem trước từng tên. Ứng dụng chỉ ghi DNS sau lần xác nhận cuối. Nếu dùng nhiều token, hãy thêm riêng từng nhóm.
+
+Trong TUI, nhấn `E` ở màn hình tổng quan để mở **Settings → Hostnames & tokens**. Trong CLI, dùng menu sau khi đồng bộ. Chọn `A` để thêm, `E` để sửa tên hoặc token, `R` để ngừng quản lý một tên trên máy. Bản ghi trên Cloudflare vẫn được giữ nguyên. Ở ô token, nhấn `Enter` để dùng lại token của tên đang hiển thị.
+
+**Đang dùng `v0.0.1`?** Trước khi thêm tên thứ hai, cập nhật tệp thực thi mà lịch nền gọi và khởi động lại tiến trình hoặc dịch vụ cũ nếu có. Bản mới mở được kho một tên hiện tại. Bản cũ không đọc được kho nhiều tên.
 
 ## Đổi lịch hoặc dừng chạy nền
 
-Mở `./elgddns tui`, nhấn `S` (Settings) → `Enter` (Timer) rồi chọn `Y`. Nhập chu kỳ mới hoặc nhập `0` và xác nhận để dừng. Nhấn `Enter` để giữ số phút đang hiển thị. Bản CLI cũng hỏi về lịch sau lượt đồng bộ trong terminal. Chọn `N` để giữ nguyên hiện trạng. Khi gọi từ script không tương tác, CLI mặc định chỉ đồng bộ một lần.
+Mở `./elgddns tui`, nhấn `S` (Settings) → `Enter` (Timer) rồi chọn `Y`. Nhập chu kỳ mới hoặc nhập `0` và xác nhận để dừng. Nhấn `Enter` để giữ số phút đang hiển thị. Trong CLI, chọn `T` sau khi đồng bộ. Chọn `N` để giữ nguyên hiện trạng. Khi gọi từ script không tương tác, CLI mặc định chỉ đồng bộ một lần.
 
 **Đóng terminal khác với đăng xuất hoặc khởi động lại.** Dòng `Timer` cho biết chế độ đang dùng. Lịch theo tài khoản có thể cần đăng nhập lại. Nếu dòng này hiện `Background / … min`, hãy bật lại sau khi khởi động máy. Với máy chủ cần chạy liên tục, xem [cách chạy từ lúc khởi động](docs/services.md). Xem thêm [trạng thái và giới hạn từng hệ điều hành](docs/operations.md#lịch-cập-nhật).
 
@@ -59,8 +63,9 @@ Nhấn `S` để mở **Settings**. Dùng `↑` / `↓` hoặc `Tab` để chọ
 | `F3` | Tạm dừng hoặc bật lại chuyển động |
 | `F4` | Đổi giữa pixel mịn và ô màu ASCII khi font hiển thị sai |
 | `↑` / `↓` hoặc con lăn | Cuộn khi nội dung dài hơn khung |
-| `U` | Kiểm tra DNS ngay, kể cả khi IP đã có trong cache |
-| `E` | Cấu hình lại và xem trước thay đổi |
+| `U` | Kiểm tra ngay tất cả các tên, kể cả khi IP đã có trong cache |
+| `E` | Mở danh sách tên miền và tên miền phụ |
+| `←` / `→` | Chuyển tên đang xem ở màn hình tổng quan |
 | `S` | Mở `Settings` để chỉnh lịch, hostname, token, hiển thị và chuột |
 | `T` | Bật, đổi chu kỳ hoặc dừng đồng bộ nền |
 | `F` | Chuyển giữa màu và đơn sắc ở màn hình tổng quan |
@@ -77,14 +82,14 @@ Hiệu ứng chạy tối đa 8 khung hình/giây, giảm còn 4 qua SSH và 2,5
 - Với bản ghi hiện có, chỉ cập nhật IP bằng [PATCH](https://developers.cloudflare.com/api/dns/records/methods/edit/). TTL và Proxy được giữ nguyên. Lần đầu chỉ nhận quản lý những loại địa chỉ hiện có và phát hiện được trên máy.
 - Với hostname mới, ứng dụng đề xuất tạo A, AAAA hoặc cả hai theo kết nối khả dụng. **Bản ghi mới dùng DNS only và công khai IP**. TTL ở chế độ Auto.
 - Khi gặp CNAME, bản ghi cùng loại bị trùng hoặc ID đã thay đổi, ứng dụng dừng thay vì đoán. Nếu một loại IP mất kết nối, loại còn lại vẫn có thể đồng bộ. Không xóa bản ghi.
-- **Khi IP không đổi**, mỗi lượt đến hạn vẫn đọc DNS từ Cloudflare. A và AAAA dùng chung một lần đọc. Ứng dụng chỉ ghi khi bản ghi bị lệch. **Last auto sync** là lần đồng bộ nền gần nhất thành công. **DNS verified** là lần xác minh thành công gần nhất của từng bản ghi.
+- **Khi IP không đổi**, mỗi lượt đến hạn vẫn đọc DNS từ Cloudflare. Với mỗi tên, A và AAAA dùng chung một lần đọc. Khi một tên gặp lỗi, các tên khác vẫn được đồng bộ. Ứng dụng chỉ ghi khi bản ghi bị lệch. **Last auto sync** là lần đồng bộ nền gần nhất thành công. **DNS verified** là lần xác minh thành công gần nhất của từng bản ghi.
 - IPv4 trên OpenWrt ưu tiên địa chỉ WAN công khai duy nhất. Các trường hợp còn lại dùng HTTPS tới [Cloudflare Trace](https://developers.cloudflare.com/fundamentals/reference/cdn-cgi-endpoint/). Đây là endpoint chẩn đoán. Nếu không đọc được IP hợp lệ, ứng dụng giữ nguyên DNS của loại IP đó.
 
 DDNS không mở cổng trên router hoặc vượt qua CGNAT. Khi dùng VPN hay nhiều đường mạng, hãy kiểm tra IP phát hiện được trước khi xác nhận.
 
 ## Dữ liệu và bảo mật
 
-Thư mục `~/.elglabs/elgddns/` chứa `vault.bin` cho token và cấu hình đã mã hóa, `state.json` cho IP, ID và mốc xác minh, `schedule.json` cho lịch và các file khóa để tránh chạy trùng. Token chỉ gửi tới `api.cloudflare.com` qua HTTPS. ELGLabs không vận hành máy chủ trung gian cho ứng dụng này.
+Thư mục `~/.elglabs/elgddns/` chứa `vault.bin` cho các token và cấu hình đã mã hóa, `state.json` cho IP, mã băm định danh bản ghi, trạng thái lỗi và mốc xác minh, `schedule.json` cho lịch và các file khóa để tránh chạy trùng. Token chỉ gửi tới `api.cloudflare.com` qua HTTPS. ELGLabs không vận hành máy chủ trung gian cho ứng dụng này.
 
 Xem [cách bảo vệ kho khóa, thay token và gỡ lịch](docs/operations.md). Nếu nghi ngờ token bị lộ, [đổi token trên Cloudflare](https://developers.cloudflare.com/fundamentals/api/how-to/roll-token/) ngay.
 

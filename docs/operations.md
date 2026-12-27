@@ -6,8 +6,8 @@ Mỗi tài khoản hệ điều hành có thư mục riêng `~/.elglabs/elgddns/
 
 | File | Nội dung |
 | --- | --- |
-| `vault.bin` | API token, hostname, Zone ID, danh sách ID bản ghi, được mã hóa cùng nhau bằng XChaCha20-Poly1305 |
-| `state.json` | IP, ID, lần xác minh gần nhất và lần đồng bộ tự động thành công gần nhất, lưu dạng rõ để làm cache |
+| `vault.bin` | Từng hostname cùng API token, Zone ID và các ID bản ghi tương ứng được mã hóa bằng XChaCha20-Poly1305 |
+| `state.json` | Cache dạng rõ chứa IP, mã băm của cặp ID zone và bản ghi, trạng thái lỗi, mốc xác minh và lần đồng bộ nền thành công gần nhất |
 | `schedule.json` | Chế độ, chu kỳ phút, mốc tính lịch và trạng thái lần kiểm tra nền gần nhất. Tiến trình `Background` tính giờ trong RAM, chỉ ghi kết quả đầu tiên và khi chuyển giữa thành công và thất bại để giảm ghi lên bộ nhớ flash. Không chứa token |
 | `worker.lock` | Khóa riêng cho tiến trình nền hoặc dịch vụ. File vẫn có thể tồn tại sau khi dừng |
 | `sync.lock` | File khóa đồng bộ. Hệ điều hành nhả khóa khi tiến trình thoát |
@@ -22,17 +22,28 @@ Trên Unix, ứng dụng tạo thư mục với quyền `0700` và file với qu
 
 Mã hóa giảm rủi ro khi chỉ file kho bị sao chép. Tiến trình cần token trong bộ nhớ khi gọi API. Người có toàn quyền điều khiển máy hoặc phiên đã mở khóa có thể đọc được bí mật. Một token được cấp quyền ghi cho zone có thể sửa cả các bản ghi khác trong zone. Dùng token riêng cho từng thiết bị.
 
+### Quản lý nhiều tên
+
+Nhập tên đầy đủ, cách nhau bằng dấu phẩy, ví dụ `example.com, home.example.com, nas.example.net`. Các tên dùng chung địa chỉ IP công cộng của máy và một lịch nền. Mỗi tên có zone, bản ghi A hoặc AAAA và token tương ứng. Một kho chứa tối đa 16 tên. Với tên miền có dấu, nhập dạng Punycode.
+
+- **Thêm tên** bằng `E` → `A` trong TUI hoặc chọn `A` ở menu CLI sau khi đồng bộ. Các tên thêm cùng lúc sẽ dùng chung token. Ở ô token, nhấn `Enter` để dùng lại token của tên đang hiển thị hoặc dán token mới. TUI gợi ý token của tên đang chọn. CLI gợi ý token của tên đầu danh sách.
+- **Xem trước từng thay đổi** rồi xác nhận ở bước cuối. Từ chối ở bất kỳ bước nào sẽ hủy cả nhóm. Ứng dụng kiểm tra lại toàn bộ trước khi ghi. Nếu một yêu cầu gửi đến Cloudflare bị lỗi giữa chừng, những thay đổi trước đó có thể đã được áp dụng. Hãy kiểm tra các bản ghi rồi thử lại. Cấu hình cũ trên máy vẫn được giữ khi bước ghi DNS thất bại.
+- **Xem trạng thái** bằng `←` và `→` ở màn hình tổng quan. Nhấn `E` để mở danh sách, chọn một dòng rồi nhấn `Enter` để xem tên đầy đủ và lần xác minh từng bản ghi. Một tên gặp lỗi không ngăn các tên khác đồng bộ. Nhấn `U` để kiểm tra tất cả và xem lỗi đầu tiên.
+- **Ngừng quản lý một tên** bằng cách nhấn `R` trong danh sách hoặc menu CLI rồi xác nhận. Các bản ghi trên Cloudflare vẫn được giữ nguyên. Nếu chỉ còn một tên, dùng `E` để thay tên đó. Để tạm dừng đồng bộ nền, tắt lịch.
+
+**Khi nâng cấp từ `v0.0.1`**, bạn không cần nhập lại token. Trước khi thêm tên thứ hai, cập nhật tệp thực thi mà lịch nền gọi. Nếu đang dùng tiến trình nền riêng, hãy dừng tiến trình cũ rồi bật lại bằng bản mới. Nếu dùng dịch vụ, hãy khởi động lại dịch vụ với bản mới. Bản cũ không đọc được kho nhiều tên. Khi danh sách chỉ còn một tên, ứng dụng lưu lại theo định dạng cũ.
+
 ### Thay token hoặc khôi phục
 
 1. Nếu nghi bị lộ, [thu hồi hoặc xoay token](https://developers.cloudflare.com/fundamentals/api/how-to/roll-token/) trên Cloudflare ngay.
-2. Mở `./elgddns tui`, mở khóa kho cục bộ và nhấn `E`. Nhập lại hostname và token mới. Kiểm tra các thay đổi rồi xác nhận. Chỉ bản cấu hình hoàn tất mới thay thế kho cũ.
+2. Mở `./elgddns tui`, nhấn `E`, chọn tên rồi nhấn `E` lần nữa. Nếu dùng CLI hoặc Lite, chọn `E` sau khi đồng bộ. Nhấn `Enter` để giữ tên, dán token mới, xem trước rồi xác nhận. Lặp lại cho từng tên dùng token cũ.
 3. Nhấn `U` để đối chiếu với Cloudflare. Nếu bộ lập lịch dùng tài khoản khác, cấp lại lịch dưới đúng tài khoản đã thiết lập kho.
 
-Nếu không thể mở kho hoặc dùng CLI Lite, hãy dừng lịch và chuyển thư mục `~/.elglabs/elgddns/` đến nơi sao lưu riêng. Sau đó chạy lại `./elgddns` để thiết lập. Không xóa thư mục `~/.elglabs/` vì ứng dụng khác có thể dùng chung.
+Nếu không thể mở kho, hãy dừng lịch và chuyển thư mục `~/.elglabs/elgddns/` đến nơi sao lưu riêng. Sau đó chạy lại `./elgddns` để thiết lập. Không xóa thư mục `~/.elglabs/` vì ứng dụng khác có thể dùng chung.
 
 ### Lịch cập nhật
 
-Chạy `./elgddns` trong terminal hoặc mở `./elgddns tui`, nhấn `S` để vào **Settings** rồi `Enter` để chọn **Timer**. Phím `T` mở thẳng phần hẹn giờ. Chọn `Y` nếu muốn sửa lịch. Nhập số nguyên từ 1 đến 1440 để đặt số phút giữa hai lần kiểm tra IP. Lần đầu nhấn `Enter` dùng 1 phút, những lần sau giữ chu kỳ hiển thị. Nhập `0` khi có lịch rồi chọn `Y` để tắt. Chọn `N` giữ nguyên. Thoát TUI bằng `Q` không tắt lịch.
+Chạy `./elgddns` trong terminal và chọn `T` sau khi đồng bộ, hoặc mở `./elgddns tui`, nhấn `S` để vào **Settings** rồi `Enter` để chọn **Timer**. Phím `T` mở thẳng phần hẹn giờ. Chọn `Y` nếu muốn sửa lịch. Nhập số nguyên từ 1 đến 1440 để đặt số phút giữa hai lần kiểm tra IP. Lần đầu nhấn `Enter` dùng 1 phút, những lần sau giữ chu kỳ hiển thị. Nhập `0` khi có lịch rồi chọn `Y` để tắt. Chọn `N` giữ nguyên. Thoát TUI bằng `Q` không tắt lịch.
 
 | Chế độ | Sau khi đóng terminal | Sau khi đăng xuất hoặc khởi động lại |
 | --- | --- | --- |
@@ -49,7 +60,7 @@ Khi chỉ dùng mật khẩu, tiến trình riêng nhận khóa qua đường �
 
 **Đọc thời gian trên màn hình tổng quan.** `Last auto sync` chỉ thay đổi khi tất cả bản ghi trong một lượt chạy nền đều thành công. `DNS verified` hiển thị lần xác minh gần nhất của từng bản ghi, kể cả khi kiểm tra thủ công bằng `U`. TUI đọc lại dữ liệu sau mỗi 5 giây. Sau khi nâng cấp, chờ lượt nền thành công đầu tiên để thấy mốc tự động.
 
-Mỗi lượt chạy nền đến hạn dùng chung một lần đọc DNS trên Cloudflare cho A và AAAA. Khi khớp, chương trình chỉ cập nhật thời gian trong file cục bộ. Nếu bản ghi có cùng ID bị đổi IP ở nơi khác, lần chạy kế tiếp sẽ đưa nó về IP của máy này. Chỉ nên dùng hostname riêng cho DDNS. Lệnh CLI chạy một lần có thể dùng cache tối đa 6 giờ khi IP không đổi.
+Mỗi lượt đồng bộ chỉ dò IP công cộng một lần cho mỗi loại địa chỉ cần dùng. Với từng tên, A và AAAA dùng chung một lần đọc DNS trên Cloudflare khi đến hạn. Khi khớp, chương trình chỉ cập nhật thời gian trong file cục bộ. Nếu bản ghi có cùng ID bị đổi IP ở nơi khác, lần chạy kế tiếp sẽ đưa nó về IP của máy này. Chỉ nên dùng hostname riêng cho DDNS. Lệnh CLI chạy một lần có thể dùng cache tối đa 6 giờ khi IP không đổi. Bản ghi bị lỗi sẽ được thử lại ngay lượt sau. Khi sửa danh sách, ứng dụng đặt lại mốc đồng bộ tự động cho đến khi toàn bộ danh sách mới được kiểm tra thành công trong một lượt chạy nền.
 
 **Kiểm tra trạng thái** ở dòng `Timer`. `Off` là chưa bật, `Stopped` là tiến trình đã thoát. `last check failed` cho biết lượt kiểm tra trước bị lỗi. Với lịch hệ điều hành, `overdue` cho biết đã trễ hơn chu kỳ cộng 90 giây. Tên bộ lập lịch phản ánh cấu hình đã lưu. Để kiểm tra dịch vụ thực tế, dùng `systemctl --user status elgddns.timer`, `crontab -l`, `launchctl print "gui/$(id -u)/org.elglabs.elgddns"` hoặc xem `ELGLabs-elgddns` trong Task Scheduler.
 
@@ -63,7 +74,7 @@ Nếu đã cài hook OpenWrt, chuyển `95-elgddns` ra khỏi `/etc/hotplug.d/if
 
 - **Không thấy zone** — kiểm tra zone đã active, token được cấp đúng zone và có quyền đọc zone.
 - **Có nhiều bản ghi cùng loại** — dùng một hostname dành riêng cho DDNS. Không ghi đè cụm bản ghi cân bằng tải.
-- **ID đã thay đổi** — kiểm tra bản ghi trên Cloudflare rồi dùng `E` để kết nối lại. Lịch tự động không tạo lại bản ghi đã xóa.
+- **ID đã thay đổi** — kiểm tra bản ghi trên Cloudflare rồi chọn tên tương ứng trong danh sách và nhấn `E` để kết nối lại. Lịch tự động không tạo lại bản ghi đã xóa.
 - **Không thể kết nối HTTPS** — kiểm tra đồng hồ máy, DNS, mạng và CA khi dùng libcurl. Ứng dụng không dùng proxy từ biến môi trường.
 - **Đã cập nhật nhưng chưa truy cập được** — kiểm tra cache DNS, tường lửa, chuyển tiếp cổng và CGNAT. Với bản ghi có Proxy, truy vấn công khai có thể trả IP Cloudflare.
 

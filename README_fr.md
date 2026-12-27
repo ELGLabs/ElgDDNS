@@ -34,16 +34,20 @@ Sous Windows, après la compilation, exécutez `.\target\release\elgddns.exe tui
 ## Se connecter à Cloudflare
 
 1. Choisissez un nom d’hôte réservé au DDNS, par exemple `home.example.com`, dans une zone active sur Cloudflare. Saisissez les noms de domaine internationalisés au format Punycode.
-2. Créez un [jeton d’API Cloudflare](https://dash.cloudflare.com/profile/api-tokens) propre à cet appareil. Accordez les autorisations **Zone Read** et **DNS Write** (**DNS Edit** dans certaines interfaces). Limitez l’accès à la seule zone nécessaire. N’utilisez pas la Global API Key.
-3. Exécutez l’une des deux commandes en haut de la page. Saisissez le nom d’hôte et collez le jeton dans le champ masqué. ElgDDNS recherche automatiquement les identifiants de la zone et des enregistrements.
+2. Créez un [jeton d’API Cloudflare](https://dash.cloudflare.com/profile/api-tokens) propre à cet appareil. Accordez les autorisations **Zone Read** et **DNS Write** (**DNS Edit** dans certaines interfaces). Limitez l’accès aux zones à mettre à jour. N’utilisez pas la Global API Key.
+3. Exécutez l’une des deux commandes ci-dessus. Saisissez un nom ou plusieurs noms séparés par des virgules, par exemple `example.com, home.example.com, nas.example.net`. Collez le jeton dans le champ masqué. ElgDDNS recherche les identifiants de zone et d’enregistrements pour chaque nom.
 4. Vérifiez les adresses IP détectées et les changements DNS proposés. N’appuyez sur `Y` que si l’appareil, le nom d’hôte et les types d’enregistrements sont corrects. Si aucun trousseau de clés système n’est disponible, choisissez une phrase secrète unique d’au moins 12 caractères pour chiffrer le jeton.
 5. Pour poursuivre la synchronisation après la fermeture du terminal, appuyez sur `Y` à la question **Enable background updates?** Appuyez sur `Enter` pour garder l’intervalle par défaut de 1 minute, ou saisissez un nombre entier de **1 à 1440** minutes, par exemple `7` ou `90`. Attendez le message **You can close the terminal** avant de quitter.
 
-**Chaque profil gère un seul nom d’hôte**, avec au plus un enregistrement A et un AAAA. Appuyez sur `E` dans le tableau de bord pour changer de nom ou remplacer le jeton. Si vous changez de nom, ElgDDNS cesse de gérer l’ancien et conserve ses enregistrements dans Cloudflare.
+**Jusqu’à 16 domaines et sous-domaines** peuvent partager l’IP publique de cet appareil et la même planification. Chaque nom accepte au plus un enregistrement A et un AAAA. Vérifiez chaque nom. Seule la dernière confirmation applique les modifications DNS. Si les jetons diffèrent, ajoutez les noms par groupes.
+
+Appuyez sur `E` dans le tableau de bord pour ouvrir **Settings → Hostnames & tokens** ou utilisez le menu de la CLI après la synchronisation. Utilisez `A` pour ajouter des noms, `E` pour modifier un nom ou son jeton et `R` pour cesser de gérer un nom sur cet appareil. Les enregistrements restent chez Cloudflare. Dans le champ du jeton, `Enter` réutilise celui du nom affiché.
+
+**Vous utilisez `v0.0.1` ?** Avant d’ajouter un deuxième nom, mettez à jour l’exécutable de la tâche planifiée et redémarrez tout processus ou service de l’ancienne version. La nouvelle version ouvre automatiquement le coffre existant. Les anciennes versions ne peuvent pas lire un coffre contenant plusieurs noms.
 
 ## Modifier ou arrêter les mises à jour en arrière-plan
 
-Ouvrez `./elgddns tui`, appuyez sur `S` (Settings) → `Enter` (Timer), puis sur `Y`. Saisissez un nouvel intervalle, appuyez sur `Enter` pour conserver la valeur affichée, ou tapez `0` et confirmez pour arrêter les mises à jour. En mode interactif, la ligne de commande propose aussi de régler la planification après la synchronisation. Choisissez `N` pour conserver les réglages actuels. Dans un script non interactif, la commande ne synchronise qu’une fois par défaut.
+Ouvrez `./elgddns tui`, appuyez sur `S` (Settings) → `Enter` (Timer), puis sur `Y`. Saisissez un nouvel intervalle, appuyez sur `Enter` pour conserver la valeur affichée, ou tapez `0` et confirmez pour arrêter les mises à jour. Dans la CLI, choisissez `T` après la synchronisation. Choisissez `N` pour conserver les réglages actuels. Dans un script non interactif, la commande ne synchronise qu’une fois par défaut.
 
 **Consultez la ligne `Timer` avant de fermer votre session ou de redémarrer.** Les tâches liées à votre compte peuvent nécessiter une nouvelle connexion. Si la ligne indique `Background / … min`, relancez le processus en arrière-plan après le redémarrage. Pour un serveur qui doit fonctionner en continu, consultez les guides sur le [lancement au démarrage](docs/en/services.md) et la [planification selon le système](docs/en/operations.md#background-updates) en anglais.
 
@@ -59,8 +63,9 @@ Cliquez sur les boutons si le terminal prend en charge la souris. Faire glisser 
 | `F3` | Suspendre ou reprendre l’animation |
 | `F4` | Passer des pixels fins aux blocs ASCII et inversement si l’affichage est incorrect |
 | `↑` / `↓` ou molette | Faire défiler le contenu qui dépasse de la fenêtre |
-| `U` | Vérifier le DNS immédiatement, même si l’IP est en cache |
-| `E` | Modifier les réglages et prévisualiser les changements |
+| `U` | Vérifier tous les noms maintenant, même si l’IP est en cache |
+| `E` | Ouvrir la liste des noms |
+| `←` / `→` | Changer de nom dans la vue d’ensemble |
 | `S` | Ouvrir `Settings` pour régler la planification, le nom d’hôte, le jeton, l’affichage et la souris |
 | `T` | Activer, reprogrammer ou arrêter les mises à jour en arrière-plan |
 | `F` | Alterner entre couleur et monochrome dans la vue d’ensemble |
@@ -77,14 +82,14 @@ L’animation est limitée à 8 images par seconde, à 4 sur SSH et à 2,5 sur M
 - **Enregistrements existants.** ElgDDNS utilise [PATCH](https://developers.cloudflare.com/api/dns/records/methods/edit/) pour modifier uniquement l’adresse IP, en conservant le TTL et les paramètres du proxy. Lors de la première configuration, il gère uniquement les familles d’adresses déjà présentes que l’appareil peut détecter.
 - **Nouveau nom d’hôte.** Selon la connexion disponible, ElgDDNS propose de créer un enregistrement A, un AAAA ou les deux. **Les nouveaux enregistrements utilisent le mode DNS only et rendent l’adresse IP publique visible.** Le TTL est réglé sur Auto.
 - **Conflits.** Un CNAME, des doublons du même type ou un changement d’identifiant bloquent la mise à jour concernée. Si une famille d’adresses perd sa connexion, l’autre peut continuer à se synchroniser. ElgDDNS ne supprime aucun enregistrement.
-- **IP inchangée.** Chaque vérification planifiée consulte le DNS de Cloudflare. Une seule requête couvre les enregistrements A et AAAA. Seuls les enregistrements qui diffèrent sont modifiés. **Last auto sync** indique la dernière synchronisation automatique réussie et **DNS verified** la dernière vérification réussie de chaque enregistrement.
+- **IP inchangée.** Chaque vérification planifiée consulte le DNS de Cloudflare. Une requête par nom couvre les enregistrements A et AAAA. Un échec pour un nom ne bloque pas les autres. Seuls les enregistrements qui diffèrent sont modifiés. **Last auto sync** indique la dernière synchronisation automatique réussie et **DNS verified** la dernière vérification réussie de chaque enregistrement.
 - **Détection de l’IP.** Sous OpenWrt, ElgDDNS privilégie l’adresse IPv4 publique du WAN s’il n’y en a qu’une. Sinon, il interroge le service de diagnostic [Cloudflare Trace](https://developers.cloudflare.com/fundamentals/reference/cdn-cgi-endpoint/) en HTTPS. Si la détection échoue, les enregistrements de cette famille restent inchangés.
 
 Le DDNS n’ouvre pas de ports sur le routeur et ne contourne pas le CGNAT. Si vous utilisez un VPN ou plusieurs connexions Internet, vérifiez l’IP détectée avant de confirmer.
 
 ## Données locales et sécurité
 
-ElgDDNS stocke ses fichiers dans `~/.elglabs/elgddns/`. Le fichier chiffré `vault.bin` contient le jeton et la configuration. `state.json` met en cache les IP, les identifiants et les heures de vérification. `schedule.json` contient la planification. Des fichiers de verrouillage empêchent les mises à jour simultanées. Le jeton est envoyé uniquement à `api.cloudflare.com` en HTTPS. ELGLabs n’exploite aucun serveur intermédiaire.
+ElgDDNS stocke ses fichiers dans `~/.elglabs/elgddns/`. Le fichier chiffré `vault.bin` contient les jetons et la configuration. `state.json` met en cache les IP, les empreintes des identifiants, les indicateurs d’échec et les heures de vérification. `schedule.json` contient la planification. Des fichiers de verrouillage empêchent les mises à jour simultanées. Le jeton est envoyé uniquement à `api.cloudflare.com` en HTTPS. ELGLabs n’exploite aucun serveur intermédiaire.
 
 Consultez le [guide de protection du coffre, de remplacement du jeton et de suppression des tâches (en anglais)](docs/en/operations.md). En cas de fuite présumée, [renouvelez immédiatement le jeton dans Cloudflare](https://developers.cloudflare.com/fundamentals/api/how-to/roll-token/).
 
