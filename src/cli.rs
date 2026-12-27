@@ -1,4 +1,4 @@
-use crate::app::{Session, SyncKind, Wizard};
+use crate::app::{HostAction, Input, Session, SyncKind, Wizard};
 use crossterm::{
     event::{self, Event, KeyCode, KeyEventKind, KeyModifiers},
     terminal,
@@ -14,12 +14,12 @@ struct Console {
 const TERMINAL: &str = "Run elgddns in an interactive terminal to set up or unlock the vault.";
 
 impl Wizard for Console {
-    fn ask(&mut self, label: &'static str, hint: &str, secret: bool) -> Result<Zeroizing<String>> {
+    fn ask(&mut self, label: &'static str, hint: &str, input: Input) -> Result<Zeroizing<String>> {
         if !self.interactive {
             return Err(TERMINAL);
         }
         println!("{hint}");
-        if secret {
+        if input.hidden() {
             return hidden(label).map_err(|_| "Hidden input cancelled or unavailable.");
         }
         print!("{label} > ");
@@ -38,7 +38,7 @@ impl Wizard for Console {
             self.ask(
                 "Vault passphrase",
                 "Unlock the local vault to continue.",
-                true,
+                Input::Secret,
             )
         }
     }
@@ -47,7 +47,7 @@ impl Wizard for Console {
         for line in lines {
             println!("  {line}");
         }
-        let answer = self.ask("Confirm [y/N]", title, false)?;
+        let answer = self.ask("Confirm [y/N]", title, Input::Text)?;
         Ok(answer.eq_ignore_ascii_case("y") || answer.eq_ignore_ascii_case("yes"))
     }
 
@@ -112,36 +112,74 @@ pub fn run(storage: &Storage) -> Result<()> {
     if !interactive && (crate::container::active() || crate::container::service()) {
         return service(storage);
     }
-    let mut sync_error = None;
-    let session = match Session::open(storage, &mut ui)? {
-        Some(mut saved) => {
-            let result = sync_once(&mut saved, storage, SyncKind::Once);
-            if !interactive {
+    let Some(mut session) = Session::open(storage, &mut ui)? else {
+        if !interactive {
+            return Err(TERMINAL);
+        }
+        let Some(new) = Session::setup(storage, &mut ui, None)? else {
+            println!("Cancelled. DNS and settings were left unchanged.");
+            return Ok(());
+        };
+        for host in &new.hosts {
+            println!("{} synchronized.", host.profile.hostname);
+        }
+        println!("Vault protection: {}", new.protection());
+        println!("{}", schedule::offer(storage, &mut ui, &new)?);
+        return Ok(());
+    };
+    let mut result = sync_once(&mut session, storage, SyncKind::Once);
+    if !interactive {
+        return result;
+    }
+
+    loop {
+        println!();
+        for (i, host) in session.hosts.iter().enumerate() {
+            println!("  {}  {}", i + 1, host.profile.hostname);
+        }
+        let choice = ui.ask(
+            "Settings [A/E/R/T or Enter]",
+            "A Add names   E Edit name or token   R Remove   T Timer   Enter Done",
+            Input::OptionalText,
+        )?;
+        let action = match choice.to_ascii_lowercase().as_str() {
+            "a" => HostAction::Add,
+            "e" => HostAction::Edit,
+            "r" => HostAction::Remove,
+            "t" => {
+                println!("{}", schedule::offer(storage, &mut ui, &session)?);
                 return result;
             }
-            if let Err(error) = result {
-                sync_error = Some(error);
-            }
-            saved
-        }
-        None => {
-            if !interactive {
-                return Err(TERMINAL);
-            }
-            let Some(new) = Session::setup(storage, &mut ui, None)? else {
-                println!("Cancelled. DNS and settings were left unchanged.");
-                return Ok(());
+            "" | "q" => return result,
+            _ => continue,
+        };
+        let index = if action == HostAction::Add || session.hosts.len() == 1 {
+            0
+        } else {
+            let number = ui.ask(
+                "Number",
+                "Choose a hostname from the list. Enter cancels.",
+                Input::OptionalText,
+            )?;
+            let Ok(n) = number.parse::<usize>() else {
+                continue;
             };
-            println!(
-                "{} synchronized. Vault protection: {}",
-                new.profile.hostname,
-                new.protection()
-            );
-            new
+            if !(1..=session.hosts.len()).contains(&n) {
+                println!("Choose a number in the list.");
+                continue;
+            }
+            n - 1
+        };
+        if let Some(new) = Session::setup(storage, &mut ui, Some((&session, action, index)))? {
+            session = new;
+            println!("Settings saved.");
+            if result.is_err() {
+                result = sync_once(&mut session, storage, SyncKind::Once);
+            }
+        } else {
+            println!("Cancelled. Settings unchanged.");
         }
-    };
-    println!("{}", schedule::offer(storage, &mut ui, &session)?);
-    sync_error.map_or(Ok(()), Err)
+    }
 }
 
 fn hidden(label: &str) -> io::Result<Zeroizing<String>> {

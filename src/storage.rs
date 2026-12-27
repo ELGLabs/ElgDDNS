@@ -7,6 +7,7 @@ use std::{
 };
 use tempfile::NamedTempFile;
 
+pub(crate) const FILE_LIMIT: usize = 65536;
 const IO: &str = "Cannot access ~/.elglabs/elgddns. Check directory ownership and permissions.";
 const UNSAFE: &str = "Refusing an unsafe data path. Check links and file permissions.";
 
@@ -145,10 +146,10 @@ impl Storage {
         options
             .open(path)
             .map_err(|_| IO)?
-            .take(65537)
+            .take(FILE_LIMIT as u64 + 1)
             .read_to_end(&mut data)
             .map_err(|_| IO)?;
-        if data.len() > 65536 {
+        if data.len() > FILE_LIMIT {
             return Err("Local data exceeds the file size limit.");
         }
         Ok(Some(data))
@@ -159,7 +160,7 @@ impl Guard<'_> {
     pub fn save(&self, item: Item, bytes: &[u8]) -> Result<()> {
         let path = self.store.dir.join(item.name());
         check(&path, false, true)?;
-        if bytes.len() > 65536 {
+        if bytes.len() > FILE_LIMIT {
             return Err("Local data exceeds the file size limit.");
         }
         let mut file = NamedTempFile::new_in(&self.store.dir).map_err(|_| IO)?;

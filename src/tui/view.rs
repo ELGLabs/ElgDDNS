@@ -678,6 +678,8 @@ impl Painter<'_> {
                 bold(self.base)
             } else if overview && index == 1 {
                 self.base.fg(if page.alert { p.warning } else { p.accent })
+            } else if overview && line.starts_with("Check failed") {
+                self.base.fg(p.warning)
             } else if overview && record {
                 bold(self.base.fg(p.record))
             } else if page.section == "REVIEW" && index == 0 {

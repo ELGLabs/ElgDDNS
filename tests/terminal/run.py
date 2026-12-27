@@ -20,6 +20,9 @@ ROOT = Path(__file__).resolve().parents[2]
 TOKEN = b"fixture_testing_local_only"
 PASSWORD = b"a-local-passphrase"
 WIDTH, HEIGHT = 105, 27
+MENU = b"Settings [A/E/R/T or Enter] > "
+DONE = (MENU, b"\r")
+TIMER = (MENU, b"t\r")
 
 
 def build(directory):
@@ -40,7 +43,7 @@ def build(directory):
     end = src.index("    pub fn method(", start)
     src = src[:start] + "    pub fn native() -> Result<Option<Self>> { Ok(None) }\n" + src[end:]
     start = src.index("    pub fn cache_for_boot(")
-    end = src.index("    pub fn seal<", start)
+    end = src.index("    pub fn seal(", start)
     src = src[:start] + "    pub fn cache_for_boot(&self) -> bool { false }\n" + src[end:]
     vault.write_text(src)
     target = directory / "build"
@@ -182,13 +185,13 @@ def exercise(exe, home):
     assert json.loads(record.read_text())["content"] == "1.1.1.1"
 
     stamp = (profile / "state.json").stat().st_mtime_ns
-    data = terminal(exe, home, [unlock, no])
+    data = terminal(exe, home, [unlock, DONE])
     assert b"Unchanged" in data
     assert (profile / "state.json").stat().st_mtime_ns == stamp
     assert "last_background" not in json.loads((profile / "state.json").read_text())
 
     ip.write_text("1.0.0.1")
-    data = terminal(exe, home, [unlock, no])
+    data = terminal(exe, home, [unlock, DONE])
     assert b"Updated" in data and json.loads(record.read_text())["content"] == "1.0.0.1"
     data = terminal(exe, home, [(b"passphrase > ", b"invalid-test\r")], expected=1)
     assert b"Cannot unlock" in data
@@ -427,16 +430,16 @@ def exercise_worker(exe, home, real_minute):
         assert "Sync continues after you close." in final_screen(data)
         assert plan()["minutes"] == 7 and plan()["mode"] == "worker"
         assert worker_active(profile)
-        terminal(exe, home, [unlock, yes, (minutes, b"0\r"), no])
+        terminal(exe, home, [unlock, TIMER, yes, (minutes, b"0\r"), no])
         assert plan()["minutes"] == 7 and worker_active(profile)
         # Reject invalid intervals and exercise the upper and lower limits.
         data = terminal(exe, home, [
-            unlock, yes, (minutes, b"1441\r"), (minutes, b"1440\r")
+            unlock, TIMER, yes, (minutes, b"1441\r"), (minutes, b"1440\r")
         ])
         assert b"Invalid." in data and plan()["minutes"] == 1440
-        terminal(exe, home, [unlock, yes, (minutes, b"1\r")])
+        terminal(exe, home, [unlock, TIMER, yes, (minutes, b"1\r")])
         assert plan()["minutes"] == 1 and worker_active(profile)
-        terminal(exe, home, [unlock, yes, (minutes, b"0\r"), yes])
+        terminal(exe, home, [unlock, TIMER, yes, (minutes, b"0\r"), yes])
         wait_for(lambda: not worker_active(profile), 6)
         # Restart from the dashboard and close its window without pressing Q.
         terminal(exe, home, [
@@ -483,9 +486,9 @@ def exercise_worker(exe, home, real_minute):
         assert plan()["mode"] == "off"
         wait_for(lambda: not worker_active(profile), 6)
         # Now the CLI can restart it, keep the default with Enter, then stop.
-        terminal(exe, home, [unlock, yes, (minutes, b"\r")])
+        terminal(exe, home, [unlock, TIMER, yes, (minutes, b"\r")])
         assert worker_active(profile) and plan()["minutes"] == 1
-        terminal(exe, home, [unlock, yes, (minutes, b"0\r"), yes])
+        terminal(exe, home, [unlock, TIMER, yes, (minutes, b"0\r"), yes])
         wait_for(lambda: not worker_active(profile), 6)
         assert plan()["mode"] == "off"
         print("Closed-terminal, interval and stop checks passed.")

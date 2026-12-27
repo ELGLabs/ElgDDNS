@@ -4,7 +4,7 @@ mod pointer;
 mod settings;
 mod view;
 
-use crate::app::{Session, SyncKind, Wizard, now};
+use crate::app::{HostAction, Input, Session, SyncKind, Wizard, now};
 use crate::schedule;
 use crossterm::{
     cursor::Show,
@@ -215,7 +215,9 @@ impl Screen {
 }
 
 impl Wizard for Screen {
-    fn ask(&mut self, label: &'static str, hint: &str, secret: bool) -> Result<Zeroizing<String>> {
+    fn ask(&mut self, label: &'static str, hint: &str, input: Input) -> Result<Zeroizing<String>> {
+        let secret = input.hidden();
+        let optional = matches!(input, Input::OptionalText | Input::OptionalSecret);
         let mut value = Zeroizing::new(String::with_capacity(1024));
         loop {
             let field = if secret && !value.is_empty() {
@@ -242,7 +244,7 @@ impl Wizard for Screen {
             )?;
             match self.input(None)? {
                 Wake::Input(Event::Key(key)) => match key.code {
-                    KeyCode::Enter if fits && (!value.is_empty() || label == schedule::PROMPT) => {
+                    KeyCode::Enter if fits && (!value.is_empty() || optional) => {
                         return Ok(value);
                     }
                     KeyCode::Backspace => {
@@ -397,10 +399,13 @@ fn dashboard(
         }
     }
     let mut menu = None;
+    let mut active = 0;
     let (mut timer_state, mut timer_text) = timer_info(store);
     let mut refresh = Instant::now() + Duration::from_secs(5);
     let mut notice_until = Instant::now() + Duration::from_secs(8);
     loop {
+        let count = session.hosts.len();
+        let profile = &session.hosts[active].profile;
         if let Some(selected) = menu {
             screen.present(
                 Page {
@@ -412,7 +417,7 @@ fn dashboard(
                     controls: Controls::Settings {
                         selected,
                         timer: &timer_text,
-                        hostname: &session.profile.hostname,
+                        hostname: &profile.hostname,
                     },
                 },
                 false,
@@ -420,7 +425,16 @@ fn dashboard(
         } else {
             let current = now();
             let mut lines = Vec::with_capacity(10);
-            lines.push(session.profile.hostname.clone());
+            lines.push(if count == 1 {
+                profile.hostname.clone()
+            } else {
+                format!(
+                    "{}   [{}/{}  Left/Right]",
+                    profile.hostname,
+                    active + 1,
+                    count
+                )
+            });
             // A previous action must not permanently obscure the live timer.
             lines.push(
                 if !message.is_empty() && (alert || Instant::now() < notice_until) {
@@ -429,14 +443,27 @@ fn dashboard(
                     auto_sync_line(timer_state, session.state.last_background, current)
                 },
             );
-            for target in &session.profile.targets {
-                match session.state.get(&session.profile.zone, &target.id) {
+            for target in &profile.targets {
+                let failed = session.state.failed(&profile.zone, &target.id);
+                match session.state.get(&profile.zone, &target.id) {
                     Some(e) => {
                         lines.push(format!("{:<5}  {}", target.family.kind(), e.ip));
-                        lines.push(format!("DNS verified {}", age(e.verified, current)));
+                        let age = age(e.verified, current);
+                        lines.push(if failed {
+                            format!("Check failed. Last verified {age}")
+                        } else {
+                            format!("DNS verified {age}")
+                        });
                     }
+                    None if failed => lines.push(format!("Check failed for {}", target.family)),
                     None => lines.push(format!("{}   No local verification yet", target.family)),
                 }
+            }
+            if !session.state.failed.is_empty() && count > 1 {
+                lines.push(format!(
+                    "Check failed for {} record(s). Left/Right to switch names.",
+                    session.state.failed.len()
+                ));
             }
             lines.push(format!("Vault  {}", session.protection()));
             lines.push(format!("Timer  {timer_text}"));
@@ -456,9 +483,10 @@ fn dashboard(
             Wake::Deadline => {
                 refresh = Instant::now() + Duration::from_secs(5);
                 (timer_state, timer_text) = timer_info(store);
-                if let Ok(state) = crate::app::read_cache(store, &session.profile) {
-                    if state.last_background != session.state.last_background && !alert {
+                if let Ok(state) = crate::app::read_cache(store, &session.hosts) {
+                    if state.last_background != session.state.last_background {
                         message.clear();
+                        alert = false;
                     }
                     session.state = state;
                 }
@@ -485,6 +513,12 @@ fn dashboard(
         };
         match code {
             KeyCode::Char('q' | 'Q') => return Ok(()),
+            KeyCode::Left | KeyCode::Right | KeyCode::Tab | KeyCode::BackTab if count > 1 => {
+                let backwards = matches!(code, KeyCode::Left | KeyCode::BackTab);
+                active = (active + if backwards { count - 1 } else { 1 }) % count;
+                message.clear();
+                alert = false;
+            }
             KeyCode::Char('f' | 'F') => {
                 screen.depth = if screen.depth == Depth::Mono {
                     Depth::color()
@@ -516,9 +550,20 @@ fn dashboard(
                     session.sync(store, SyncKind::Manual)
                 }) {
                     Ok(results) => {
-                        alert = results.iter().any(|outcome| outcome.result.is_err());
+                        let first_error = results.iter().find(|item| item.result.is_err());
+                        alert = first_error.is_some();
+                        if let Some(failed) = first_error {
+                            active = session
+                                .hosts
+                                .iter()
+                                .position(|h| h.profile.hostname == failed.hostname)
+                                .unwrap_or(active);
+                        }
                         message = results
                             .iter()
+                            .filter(|outcome| {
+                                outcome.hostname == session.hosts[active].profile.hostname
+                            })
                             .map(|outcome| {
                                 format!(
                                     "{}  {}",
@@ -531,6 +576,9 @@ fn dashboard(
                             })
                             .collect::<Vec<_>>()
                             .join("   ");
+                        if !alert && count > 1 {
+                            message = format!("{count} names synchronized.   {message}");
+                        }
                     }
                     Err(error) => {
                         message = error.into();
@@ -538,21 +586,23 @@ fn dashboard(
                     }
                 }
             }
-            KeyCode::Char('e' | 'E') => match Session::setup(store, screen, Some(&session)) {
-                Ok(Some(new)) => {
-                    menu = None;
-                    session = new;
-                    message = "Settings saved.".into();
-                    alert = false;
+            KeyCode::Char('e' | 'E') => {
+                match Session::setup(store, screen, Some((&session, HostAction::Edit, active))) {
+                    Ok(Some(new)) => {
+                        menu = None;
+                        session = new;
+                        message = "Settings saved.".into();
+                        alert = false;
+                    }
+                    Ok(None) | Err(CANCEL) => {}
+                    Err(error) => {
+                        menu = None;
+                        (timer_state, timer_text) = timer_info(store);
+                        message = error.into();
+                        alert = true;
+                    }
                 }
-                Ok(None) | Err(CANCEL) => {}
-                Err(error) => {
-                    menu = None;
-                    (timer_state, timer_text) = timer_info(store);
-                    message = error.into();
-                    alert = true;
-                }
-            },
+            }
             _ => {}
         }
         if matches!(code, KeyCode::Char('u' | 'U' | 'e' | 'E' | 't' | 'T')) {

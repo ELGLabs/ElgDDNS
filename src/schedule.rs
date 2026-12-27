@@ -4,7 +4,7 @@ mod files;
 mod plan;
 pub(crate) mod worker;
 
-use crate::app::{Session, SyncKind, Wizard, now};
+use crate::app::{Input, Session, SyncKind, Wizard, now};
 use elgddns::{
     http::Result,
     storage::{Guard, Storage},
@@ -149,7 +149,7 @@ fn ask_minutes(ui: &mut impl Wizard, plan: Plan) -> Result<Option<Minutes>> {
         hint.push_str(" Type 0 to stop.");
     }
     loop {
-        let input = ui.ask(PROMPT, &hint, false)?;
+        let input = ui.ask(PROMPT, &hint, Input::OptionalText)?;
         match input.trim() {
             "" => return Ok(Some(plan.minutes)),
             "0" if plan.mode != Mode::Off => return Ok(None),
