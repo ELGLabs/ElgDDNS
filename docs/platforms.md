@@ -4,7 +4,7 @@ Tệp thực thi và gói Cargo đều có tên `elgddns`. Bản mặc định c
 
 ## Tải bản phát hành
 
-Chọn gói tại [GitHub Releases](https://github.com/ELGLabs/elgddns/releases). Mỗi gói chứa tệp thực thi và giấy phép GPL. Windows dùng ZIP. Các hệ Unix dùng tar.gz để giữ quyền thực thi.
+Chọn gói tại [GitHub Releases](https://github.com/ELGLabs/ElgDDNS/releases). Mỗi gói chứa tệp thực thi và giấy phép GPL. Windows dùng ZIP. Các hệ Unix dùng tar.gz để giữ quyền thực thi.
 
 | Chọn bản | Khi nào nên dùng |
 | --- | --- |
@@ -27,8 +27,8 @@ tar -xzf elgddns-x86_64-unknown-linux-musl-static.tar.gz &&
 [Workflow phát hành](../.github/workflows/release.yml) chỉ build khi một tag mới xuất hiện trên GitHub. Đẩy từng tag riêng lẻ. Tên tag không bắt buộc có tiền tố. Ví dụ sau dành cho người duy trì và **sẽ phát hành bản mới**. Hãy chọn phiên bản chưa dùng và kiểm tra commit trước khi tạo tag.
 
 ```sh
-git tag -s v0.1.0 -m "ElgDDNS v0.1.0"
-git push origin refs/tags/v0.1.0
+git tag -s v0.0.1 -m "ElgDDNS v0.0.1"
+git push origin refs/tags/v0.0.1
 ```
 
 Workflow kiểm thử commit được gắn tag rồi đóng gói **34 tệp nén** và một file `SHA256SUMS`. GitHub Actions kiểm tra tag trước khi tạo bản nháp và trước khi công bố. Push nhánh, sửa hoặc xóa tag không chạy các job build. Workflow giữ nguyên release và bản nháp đã tồn tại. Nếu tải lên thất bại, kiểm tra bản nháp trước khi chạy lại. Tag không tự đổi phiên bản trong Cargo.

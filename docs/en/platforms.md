@@ -6,7 +6,7 @@ The executable and Cargo package are both named `elgddns`. The default build inc
 
 ## Release downloads
 
-Get a package from [GitHub Releases](https://github.com/ELGLabs/elgddns/releases). Each archive contains the executable and the GPL license. Windows uses ZIP. Unix systems use tar.gz to preserve execute permissions.
+Get a package from [GitHub Releases](https://github.com/ELGLabs/ElgDDNS/releases). Each archive contains the executable and the GPL license. Windows uses ZIP. Unix systems use tar.gz to preserve execute permissions.
 
 | Choose | When to use it |
 | --- | --- |
@@ -29,8 +29,8 @@ tar -xzf elgddns-x86_64-unknown-linux-musl-static.tar.gz &&
 The [release workflow](../../.github/workflows/release.yml) builds only on creation of a remote tag. Push one new tag at a time. Any tag name is eligible. The example below is for maintainers and **publishes a release**. Select an unused version and the reviewed commit first.
 
 ```sh
-git tag -s v0.1.0 -m "ElgDDNS v0.1.0"
-git push origin refs/tags/v0.1.0
+git tag -s v0.0.1 -m "ElgDDNS v0.0.1"
+git push origin refs/tags/v0.0.1
 ```
 
 The workflow tests the tagged commit, then packages **34 archives** and a `SHA256SUMS` file. It checks the tag before creating a draft and again before publishing it. Branch pushes, tag updates and deletions do not run the build jobs. Existing releases and drafts are left untouched. If an upload fails, inspect the draft before retrying. A tag does not change the Cargo version.

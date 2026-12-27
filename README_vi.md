@@ -6,7 +6,7 @@
 
 **Giữ tên miền Cloudflare trỏ đúng IP khi nhà mạng đổi địa chỉ.** ElgDDNS là ứng dụng DNS động (DDNS) gọn nhẹ, viết bằng Rust. Bạn có thể chạy trên máy tính trong mạng nhà, NAS hoặc router. Lần đầu bạn nhập tên miền và API token. Khi bật cập nhật nền, bạn có thể đóng terminal. ElgDDNS mặc định kiểm tra IP mỗi phút và chỉ gửi thay đổi DNS khi cần.
 
-[Tải bản phát hành](https://github.com/ELGLabs/elgddns/releases) · [Chọn bản dynamic, static hoặc Lite](docs/platforms.md#tải-bản-phát-hành)
+[Tải bản phát hành](https://github.com/ELGLabs/ElgDDNS/releases) · [Chọn bản dynamic, static hoặc Lite](docs/platforms.md#tải-bản-phát-hành)
 
 ```sh
 ./elgddns       # Thiết lập hoặc đồng bộ qua dòng lệnh

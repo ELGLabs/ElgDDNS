@@ -6,7 +6,7 @@
 
 **Jaga agar catatan DNS Cloudflare tetap mengarah ke IP publik Anda saat penyedia internet mengganti alamatnya.** ElgDDNS adalah klien Dynamic DNS (DDNS) ringan yang ditulis dalam Rust. Jalankan di komputer, NAS, atau router di jaringan Anda. Jika pembaruan latar belakang aktif, alamat IP diperiksa setiap menit secara default, bahkan setelah terminal ditutup. Catatan DNS hanya diubah jika perlu.
 
-[Unduh rilis](https://github.com/ELGLabs/elgddns/releases) · [Pilih versi dinamis, statis, atau Lite (bahasa Inggris)](docs/en/platforms.md#release-downloads)
+[Unduh rilis](https://github.com/ELGLabs/ElgDDNS/releases) · [Pilih versi dinamis, statis, atau Lite (bahasa Inggris)](docs/en/platforms.md#release-downloads)
 
 ```sh
 ./elgddns       # Atur atau sinkronkan melalui baris perintah
