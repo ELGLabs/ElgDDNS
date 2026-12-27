@@ -723,7 +723,7 @@ mod tests {
             if !fine || depth == Depth::Mono {
                 assert!(text.is_ascii());
             }
-            for name in ["ELGLabs", "Cloudflare"] {
+            for name in ["ElgDDNS", "Cloudflare"] {
                 let first = text.split_once(name).unwrap().0.chars().count();
                 assert!(
                     buf.content[first..first + name.len()]

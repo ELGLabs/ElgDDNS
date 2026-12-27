@@ -47,15 +47,17 @@ const CLOUD_SMALL: [&[u8]; 8] = [
     b"*@@@@####***.bfghg",
     b"@@@@@@@@@@@@=hhhhg",
 ];
+const PRODUCT: &str = "ElgDDNS";
+// Elg in white, DDNS in lavender.
 const WORD: [&[u8]; 8] = [
-    b"@@@@@ @@     +@@@# @@           @@          ",
-    b"@@+++ @@    @@* :* @@           @@          ",
-    b"@@    @@    @@     @@     *@@#  @@*@#   #@@@",
-    b"@@@@  @@    @@ @@@ @@       -@@ @@ -@@ @@   ",
-    b"@@##  @@    @@ +@@ @@     *@@@@ @@  @@ #@@* ",
-    b"@@    @@    @@  @@ @@    @@  @@ @@  @@  -#@@",
-    b"@@+++ @@+++ @@+ @@ @@+++ @@ -@@ @@ -@@    @@",
-    b"@@@@@ @@@@@  +@@@# @@@@@  #@*#@ @@#@#  @@@# ",
+    b"@@@@@ @@        @@@@-  @@@@-  @@   @@  +@@@#",
+    b"@@+++ @@        @@++@* @@++@* @@*  @@ @@+--*",
+    b"@@    @@  +@##@ @@  @@ @@  @@ @@@. @@ @@    ",
+    b"@@@@  @@ @@ -@@ @@  @@ @@  @@ @@#@ @@ #@@#- ",
+    b"@@##  @@ @@  @@ @@  @@ @@  @@ @@ *@#@  :#@@#",
+    b"@@    @@  #@*@@ @@  @@ @@  @@ @@ .@@@     @@",
+    b"@@+++ @@     @@ @@++@* @@++@* @@  *@@ *--+@@",
+    b"@@@@@ @@  #@@#  @@@@-  @@@@-  @@   @@ #@@@+ ",
 ];
 
 #[derive(Clone, Copy)]
@@ -83,7 +85,7 @@ fn icon(buf: &mut Buffer, r: Rect, mask: Mask, ink: Ink, p: &Palette, fine: bool
         } else {
             let level = b" .:-=+*#@".iter().position(|&c| c == ch).unwrap_or(0) as u8;
             let (target, basic) = match ink {
-                Ink::Wordmark if col < 19 => (0xf8f6ff, Color::White),
+                Ink::Wordmark if col < 16 => (0xf8f6ff, Color::White),
                 Ink::Wordmark => (0xc4afff, Color::LightMagenta),
                 Ink::Cloud => (0xf78100, Color::Yellow),
                 Ink::Infinity => {
@@ -206,14 +208,14 @@ pub(super) fn draw(buf: &mut Buffer, r: Rect, p: &Palette, fine: bool, tick: u32
                 p,
                 fine,
             );
-            buf.set_string(name_x, y, "ELGLabs", name);
+            buf.set_string(name_x, y, PRODUCT, name);
             buf.set_string(r.right() - 10, y, "Cloudflare", name);
-            (name_x + 7, cloud_x)
+            (name_x + PRODUCT.len() as u16, cloud_x)
         }
         _ => {
-            buf.set_string(r.x, y, "ELGLabs", name.fg(p.accent));
+            buf.set_string(r.x, y, PRODUCT, name.fg(p.accent));
             buf.set_string(r.right() - 10, y, "Cloudflare", name.fg(p.orange));
-            (r.x + 7, r.right() - 10)
+            (r.x + PRODUCT.len() as u16, r.right() - 10)
         }
     };
     connection(

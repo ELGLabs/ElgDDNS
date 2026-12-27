@@ -1,4 +1,4 @@
-# elgddns
+# ElgDDNS
 
 **Giữ tên miền Cloudflare trỏ đúng IP khi nhà mạng đổi địa chỉ.** Chạy trên máy trong mạng nhà, NAS hoặc router. Lần đầu bạn nhập tên miền và API token. Từ lần sau, `elglabs` tự kiểm tra địa chỉ rồi thoát, trừ khi bạn chọn cập nhật trong phiên hoặc chạy container nền.
 
@@ -7,7 +7,7 @@
 ./elglabs tui   # Mở bảng điều khiển Ratatui
 ```
 
-![Màn hình nhập hostname trên terminal 112×32 với logo ELGLabs, đường nối chuyển động và logo Cloudflare](docs/tui.gif)
+![Màn hình nhập hostname của ElgDDNS trên terminal 112×32 với đường nối chuyển động giữa hai logo](docs/tui.gif)
 
 ### Cài từ mã nguồn
 
@@ -49,7 +49,7 @@ Windows dùng `.\target\release\elglabs.exe tui`. Nếu muốn bật lịch, hã
 | `F` | Chuyển giữa màu và đơn sắc ở màn hình tổng quan |
 | `Q` / `Esc` | Thoát bảng điều khiển hoặc hủy thao tác hiện tại |
 
-**Kích thước.** Trên terminal màu hỗ trợ UTF-8, cửa sổ 80×24 hiển thị hai logo và tên in đậm. Cửa sổ rộng từ 92 cột và đủ cao sẽ hiện chữ ELGLabs lớn. Khi thiếu chỗ, giao diện thu gọn thành một dòng tên để ưu tiên biểu mẫu. Kích thước tối thiểu là 40×14. Nếu chưa hiện đủ các thay đổi DNS, hãy phóng to cửa sổ để xác nhận.
+**Kích thước.** Trên terminal màu hỗ trợ UTF-8, cửa sổ 80×24 hiển thị hai logo và tên in đậm. Cửa sổ rộng từ 92 cột và đủ cao sẽ hiện chữ ElgDDNS lớn. Khi thiếu chỗ, giao diện thu gọn thành một dòng tên để ưu tiên biểu mẫu. Kích thước tối thiểu là 40×14. Nếu chưa hiện đủ các thay đổi DNS, hãy phóng to cửa sổ để xác nhận.
 
 **Màu và chuyển động.** TUI chọn chế độ hiển thị theo khả năng màu, loại terminal và thiết lập UTF-8. Ứng dụng không thể kiểm tra trực tiếp từng ký tự trong font. Dùng `F4` khi thấy ô vuông hoặc nét đứt. Đặt `NO_MOTION=1` để tắt hiệu ứng khi mở ứng dụng hoặc `NO_COLOR=1` để dùng đơn sắc. Với `TERM=dumb`, ứng dụng chuyển sang nhập liệu văn bản.
 
