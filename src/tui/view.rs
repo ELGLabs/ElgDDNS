@@ -694,7 +694,7 @@ impl Painter<'_> {
             if overview
                 && record
                 && let Some((_, stamp)) = lines.peek()
-                && stamp.starts_with("Last verified ")
+                && stamp.starts_with("DNS verified ")
                 && line.len() + stamp.len() + 3 <= usize::from(r.width)
             {
                 rows.push((line.as_str(), style, Some(stamp.as_str())));
@@ -1117,7 +1117,7 @@ mod tests {
     #[test]
     fn verification_times_wrap_without_obscuring_the_address() {
         let ip = "AAAA   2001:db8:1234:abcd:1234:abcd:1234:abcd";
-        let stamp = "Last verified just now";
+        let stamp = "DNS verified just now";
         let lines = [
             "home.example.com".into(),
             "AAAA  Verified".into(),

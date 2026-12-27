@@ -358,6 +358,26 @@ fn timer_info(store: &Storage) -> (Option<schedule::State>, String) {
     }
 }
 
+fn age(at: u64, current: u64) -> String {
+    match current.checked_sub(at) {
+        None => "time unavailable".into(),
+        Some(0..=4) => "just now".into(),
+        Some(seconds @ 5..=59) => format!("{seconds}s ago"),
+        Some(seconds) => format!("{} min ago", seconds / 60),
+    }
+}
+
+fn auto_sync_line(state: Option<schedule::State>, last: Option<u64>, current: u64) -> String {
+    use schedule::State;
+    match (state, last) {
+        (Some(State::Off), _) => String::new(),
+        (_, Some(at)) => format!("Last auto sync  {}", age(at, current)),
+        (Some(State::Scheduled | State::Running), None) => "Waiting for first auto sync".into(),
+        (Some(State::Failed | State::Overdue), None) => "No successful auto sync yet".into(),
+        _ => String::new(),
+    }
+}
+
 fn dashboard(
     screen: &mut Screen,
     store: &Storage,
@@ -379,6 +399,7 @@ fn dashboard(
     let mut menu = None;
     let (mut timer_state, mut timer_text) = timer_info(store);
     let mut refresh = Instant::now() + Duration::from_secs(5);
+    let mut notice_until = Instant::now() + Duration::from_secs(8);
     loop {
         if let Some(selected) = menu {
             screen.present(
@@ -397,20 +418,22 @@ fn dashboard(
                 false,
             )?;
         } else {
+            let current = now();
             let mut lines = Vec::with_capacity(10);
             lines.push(session.profile.hostname.clone());
-            // Reserve one status line so a sync does not displace the records.
-            lines.push(message.clone());
+            // A previous action must not permanently obscure the live timer.
+            lines.push(
+                if !message.is_empty() && (alert || Instant::now() < notice_until) {
+                    message.clone()
+                } else {
+                    auto_sync_line(timer_state, session.state.last_background, current)
+                },
+            );
             for target in &session.profile.targets {
                 match session.state.get(&target.id) {
                     Some(e) => {
                         lines.push(format!("{:<5}  {}", target.family.kind(), e.ip));
-                        let mins = now().saturating_sub(e.verified) / 60;
-                        lines.push(if mins == 0 {
-                            "Last verified just now".into()
-                        } else {
-                            format!("Last verified {mins} min ago")
-                        });
+                        lines.push(format!("DNS verified {}", age(e.verified, current)));
                     }
                     None => lines.push(format!("{}   No local verification yet", target.family)),
                 }
@@ -434,6 +457,9 @@ fn dashboard(
                 refresh = Instant::now() + Duration::from_secs(5);
                 (timer_state, timer_text) = timer_info(store);
                 if let Ok(state) = crate::app::read_cache(store) {
+                    if state.last_background != session.state.last_background && !alert {
+                        message.clear();
+                    }
                     session.state = state;
                 }
                 continue;
@@ -528,6 +554,9 @@ fn dashboard(
                 }
             },
             _ => {}
+        }
+        if matches!(code, KeyCode::Char('u' | 'U' | 'e' | 'E' | 't' | 'T')) {
+            notice_until = Instant::now() + Duration::from_secs(8);
         }
     }
 }

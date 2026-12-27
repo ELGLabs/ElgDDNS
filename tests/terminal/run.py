@@ -194,7 +194,7 @@ def exercise(exe, home):
     ], tui=True)
     screen = final_screen(data)
     assert "home.example.com" in screen and "1.0.0.1" in screen
-    assert "Last verified" in screen and "A  Verified" in screen
+    assert "DNS verified" in screen and "A  Verified" in screen
     assert "last_background" not in json.loads((profile / "state.json").read_text())
     assert data.count(b"\x1b[?1006h") == 2
     assert data.count(b"\x1b[?1006l") == 2
@@ -322,6 +322,18 @@ def exercise_headless(exe, home):
     assert json.loads(cache.read_text())["entries"][0]["verified"] > saved["entries"][0]["verified"]
     assert json.loads(cache.read_text())["last_background"] >= json.loads(config.read_text())["last_attempt"]
     assert record.stat().st_mtime_ns == stamp
+    # A manual verification may be newer than the last automatic one.
+    saved = json.loads(cache.read_text())
+    saved["last_background"] = int(time.time()) - 600
+    cache.write_text(json.dumps(saved))
+    data = terminal(exe, home, [
+        (b"Vault passphrase", PASSWORD + b"\r"),
+        (b"OVERVIEW", b"u"),
+        (b"Verified", b"q"),
+    ], tui=True)
+    assert "Last auto sync  10 min ago" in final_screen(data.split(b"WORKING", 1)[0])
+    assert "DNS verified" in final_screen(data)
+    assert json.loads(cache.read_text())["last_background"] == saved["last_background"]
     changed = json.loads(record.read_text())
     changed["content"] = "1.1.1.1"
     record.write_text(json.dumps(changed))
@@ -415,6 +427,26 @@ def exercise_worker(exe, home, real_minute):
             (home / "ip").write_text("1.1.1.1")
             wait_for(lambda: plan()["success"] is True, 75)
             assert json.loads(record.read_text())["content"] == "1.1.1.1"
+            # Stay on the same WAN address for another cycle with the UI
+            # closed. Both timestamps must advance without another PATCH.
+            def cache():
+                return json.loads((profile / "state.json").read_text())
+            initial = cache()
+            stamp = record.stat().st_mtime_ns
+            wait_for(lambda: cache()["last_background"] > initial["last_background"], 75)
+            second = cache()
+            elapsed = second["last_background"] - initial["last_background"]
+            assert 55 <= elapsed <= 75, elapsed
+            assert second["entries"][0]["verified"] > initial["entries"][0]["verified"]
+            assert record.stat().st_mtime_ns == stamp
+            data = terminal(exe, home, [
+                (b"Vault passphrase", PASSWORD + b"\r"),
+                (b"OVERVIEW", b"q"),
+            ], tui=True)
+            screen = final_screen(data)
+            assert "Last auto sync" in screen and "DNS verified" in screen
+            assert worker_active(profile)
+            print(f"Stable IP verified again after {elapsed}s without a DNS write.")
         for item in profile.iterdir():
             assert TOKEN not in item.read_bytes() and PASSWORD not in item.read_bytes()
         data = terminal(exe, home, [
@@ -442,7 +474,7 @@ def exercise_worker(exe, home, real_minute):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--real-minute", action="store_true", help="Wait for one complete offline sync cycle")
+    parser.add_argument("--real-minute", action="store_true", help="Wait for two offline one-minute cycles")
     options = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
