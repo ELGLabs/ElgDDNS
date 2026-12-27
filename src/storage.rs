@@ -52,6 +52,7 @@ fn check(path: &Path, dir: bool, private: bool) -> Result<bool> {
 pub enum Item {
     Vault,
     State,
+    Schedule,
 }
 
 impl Item {
@@ -59,6 +60,7 @@ impl Item {
         match self {
             Self::Vault => "vault.bin",
             Self::State => "state.json",
+            Self::Schedule => "schedule.json",
         }
     }
 }
@@ -94,7 +96,23 @@ impl Storage {
     }
 
     pub fn lock(&self) -> Result<Guard<'_>> {
-        let path = self.dir.join("sync.lock");
+        let file = self
+            .try_lock("sync.lock")?
+            .ok_or("Another elglabs sync is running.")?;
+        Ok(Guard {
+            store: self,
+            _lock: file,
+        })
+    }
+
+    /// A process can own the background loop without blocking manual syncs.
+    /// The OS drops this lease on exit, including after a crash.
+    pub fn worker_lease(&self) -> Result<Option<File>> {
+        self.try_lock("worker.lock")
+    }
+
+    fn try_lock(&self, name: &str) -> Result<Option<File>> {
+        let path = self.dir.join(name);
         check(&path, false, true)?;
         let mut options = File::options();
         options.create(true).read(true).write(true).truncate(false);
@@ -104,12 +122,11 @@ impl Storage {
             options.mode(0o600).custom_flags(libc::O_NOFOLLOW);
         }
         let file = options.open(&path).map_err(|_| IO)?;
-        file.try_lock()
-            .map_err(|_| "Another elglabs sync is running or locking is unavailable.")?;
-        Ok(Guard {
-            store: self,
-            _lock: file,
-        })
+        match file.try_lock() {
+            Ok(()) => Ok(Some(file)),
+            Err(std::fs::TryLockError::WouldBlock) => Ok(None),
+            Err(std::fs::TryLockError::Error(_)) => Err(IO),
+        }
     }
 
     pub fn read(&self, item: Item) -> Result<Option<Vec<u8>>> {
