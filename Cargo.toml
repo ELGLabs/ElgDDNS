@@ -33,7 +33,13 @@ crossterm = { version = "0.29", default-features = false, features = ["events", 
 [target.'cfg(all(target_os = "linux", target_env = "gnu", any(target_arch = "x86_64", target_arch = "aarch64", target_arch = "x86", target_arch = "riscv64")))'.dependencies]
 ureq = { version = "3.6", default-features = false, features = ["rustls"] }
 
-[target.'cfg(not(any(windows, all(target_os = "linux", target_env = "gnu", any(target_arch = "x86_64", target_arch = "aarch64", target_arch = "x86", target_arch = "riscv64")))))'.dependencies]
+# musl static builds cannot load the firmware's libcurl. Use the portable
+# ring provider and bundled roots, including on big-endian OpenWrt targets.
+[target.'cfg(all(target_os = "linux", target_env = "musl", target_feature = "crt-static"))'.dependencies]
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+
+[target.'cfg(not(any(windows, all(target_os = "linux", target_env = "musl", target_feature = "crt-static"), all(target_os = "linux", target_env = "gnu", any(target_arch = "x86_64", target_arch = "aarch64", target_arch = "x86", target_arch = "riscv64")))))'.dependencies]
 curl = { version = "0.4", default-features = false, features = ["force-system-lib-on-osx"] }
 
 [target.'cfg(windows)'.dependencies]

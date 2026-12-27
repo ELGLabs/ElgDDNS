@@ -41,24 +41,34 @@ pub struct Https<'a> {
 
 #[cfg(all(
     target_os = "linux",
-    target_env = "gnu",
     any(
-        target_arch = "x86_64",
-        target_arch = "aarch64",
-        target_arch = "x86",
-        target_arch = "riscv64"
+        all(target_env = "musl", target_feature = "crt-static"),
+        all(
+            target_env = "gnu",
+            any(
+                target_arch = "x86_64",
+                target_arch = "aarch64",
+                target_arch = "x86",
+                target_arch = "riscv64"
+            )
+        )
     )
 ))]
 #[path = "http/rustls.rs"]
 mod backend;
 #[cfg(not(all(
     target_os = "linux",
-    target_env = "gnu",
     any(
-        target_arch = "x86_64",
-        target_arch = "aarch64",
-        target_arch = "x86",
-        target_arch = "riscv64"
+        all(target_env = "musl", target_feature = "crt-static"),
+        all(
+            target_env = "gnu",
+            any(
+                target_arch = "x86_64",
+                target_arch = "aarch64",
+                target_arch = "x86",
+                target_arch = "riscv64"
+            )
+        )
     )
 )))]
 #[path = "http/system.rs"]
@@ -131,6 +141,16 @@ mod tests {
         ] {
             assert!(Token::new(Zeroizing::new(value.into())).is_err());
         }
+    }
+    #[test]
+    fn socket_timeouts_work_on_this_target() {
+        // Catch target ABI mismatches before ureq needs a real connection.
+        let socket = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let timeout = Some(Duration::from_secs(5));
+        socket.set_read_timeout(timeout).unwrap();
+        socket.set_write_timeout(timeout).unwrap();
+        assert_eq!(socket.read_timeout().unwrap(), timeout);
+        assert_eq!(socket.write_timeout().unwrap(), timeout);
     }
     #[test]
     #[ignore = "contacts Cloudflare without credentials"]

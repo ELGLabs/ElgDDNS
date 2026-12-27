@@ -3,7 +3,17 @@ use super::*;
 use ureq::{Agent, config::IpFamily};
 
 fn agent(family: IpFamily) -> Agent {
-    Agent::config_builder()
+    let builder = Agent::config_builder();
+    #[cfg(target_env = "musl")]
+    // rustls 0.23.48 deprecated ring for lack of post-quantum support.
+    // It still supports the portable TLS 1.2/1.3 suites on MIPS.
+    #[allow(deprecated)]
+    let builder = builder.tls_config(
+        ureq::tls::TlsConfig::builder()
+            .unversioned_rustls_crypto_provider(rustls::crypto::ring::default_provider().into())
+            .build(),
+    );
+    builder
         .https_only(true)
         .proxy(None)
         .ip_family(family)
