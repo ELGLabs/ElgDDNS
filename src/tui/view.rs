@@ -1,6 +1,6 @@
 use super::{
     brand,
-    pointer::{Hit, Pointer},
+    pointer::{Action, Hit, Pointer},
     settings::Setting,
 };
 use crate::schedule::State;
@@ -66,11 +66,22 @@ pub struct Page<'a> {
     pub controls: Controls<'a>,
 }
 
+pub struct HostRow<'a> {
+    pub name: &'a str,
+    pub families: &'static str,
+    pub status: String,
+    pub failed: bool,
+}
+
 #[derive(Default, Clone, Copy)]
 pub enum Controls<'a> {
     #[default]
     Shortcuts,
     Overview(Option<State>),
+    Hosts {
+        selected: usize,
+        rows: &'a [HostRow<'a>],
+    },
     Settings {
         selected: Setting,
         timer: &'a str,
@@ -103,7 +114,7 @@ pub struct Visual {
 
 impl Visual {
     pub fn in_settings(&self) -> bool {
-        self.section == "SETTINGS"
+        matches!(self.section.as_str(), "SETTINGS" | "HOSTNAMES")
     }
     pub fn overflow(&self) -> bool {
         self.overflow > 0
@@ -196,6 +207,9 @@ impl Layout {
         let x = area.x + (w - width) / 2;
         let standard = if h >= 26 { 15 } else { 13 };
         let mut desired = standard;
+        if let Controls::Hosts { rows, .. } = page.controls {
+            desired = standard.max((rows.len() as u16 + 7).min(h.saturating_sub(10)));
+        }
         if page.section == "REVIEW" {
             let rows = page
                 .lines
@@ -301,6 +315,11 @@ impl Visual {
         match page.controls {
             Controls::Shortcuts => ui.footer(self.motion),
             Controls::Overview(state) => ui.overview_footer(state),
+            Controls::Hosts { selected, rows } => {
+                ui.heading(page, 0, 0, false);
+                ui.hosts(selected, rows);
+                return true;
+            }
             Controls::Settings {
                 selected,
                 timer,
@@ -328,6 +347,104 @@ struct Painter<'a> {
     tick: u32,
 }
 impl Painter<'_> {
+    fn hosts(&mut self, selected: usize, rows: &[HostRow<'_>]) {
+        let r = self.layout.panel;
+        let first = r.y + if r.height >= 13 { 3 } else { 2 };
+        let height = if r.height >= 15 { 3 } else { 1 };
+        let buttons = r.bottom() - height;
+        let capacity = (buttons - first - 1) as usize;
+        let start = selected
+            .saturating_sub(capacity / 2)
+            .min(rows.len().saturating_sub(capacity));
+        let compact = r.width < 56;
+        for (index, row) in rows.iter().enumerate().skip(start).take(capacity) {
+            let key = Action::SelectHost(index);
+            let y = first + (index - start) as u16;
+            let bounds = Rect::new(r.x, y, r.width, 1);
+            let active = index == selected;
+            let hover = self.pointer.hover == Some(key);
+            let style = match (active, hover, self.p.depth) {
+                (true, _, Depth::Mono) | (_, true, Depth::Mono) => {
+                    self.base.add_modifier(Modifier::REVERSED)
+                }
+                (true, _, _) => self.base.bg(self.p.button),
+                (_, true, _) => self.base.bg(self.p.field),
+                _ => self.base,
+            };
+            fill(self.buf, bounds, style);
+            let muted = if active {
+                style
+            } else {
+                style.fg(self.p.muted)
+            };
+            self.buf
+                .set_string(r.x + 1, y, format!("{:>2}", index + 1), muted);
+            let end = r.right() - 1;
+            let status = if compact && !row.failed {
+                row.families
+            } else {
+                &row.status
+            };
+            let status_style = if row.failed && !active {
+                style.fg(self.p.warning)
+            } else {
+                muted
+            };
+            self.buf
+                .set_string(end - status.len() as u16, y, status, status_style);
+            let right = if compact {
+                end - status.len() as u16 - 2
+            } else {
+                self.buf.set_string(
+                    end - 25,
+                    y,
+                    row.families,
+                    if active {
+                        style
+                    } else {
+                        style.fg(self.p.record)
+                    },
+                );
+                end - 27
+            };
+            let room = (right - r.x - 5) as usize;
+            let name = if active { bold(style) } else { style };
+            if row.name.len() <= room {
+                self.buf.set_string(r.x + 5, y, row.name, name);
+            } else {
+                let left = (room - 3) / 2;
+                let right = room - 3 - left;
+                self.buf.set_string(
+                    r.x + 5,
+                    y,
+                    format!(
+                        "{}...{}",
+                        &row.name[..left],
+                        &row.name[row.name.len() - right..]
+                    ),
+                    name,
+                );
+            }
+            self.pointer.hits.push(Hit { bounds, key });
+        }
+        let actions = if rows.len() == 1 { 2 } else { 3 };
+        let w = (r.width / actions).min(18);
+        for (i, (key, label)) in [('a', "A Add"), ('e', "E Edit"), ('r', "R Remove")]
+            .into_iter()
+            .take(actions as usize)
+            .enumerate()
+        {
+            let x = r.x + i as u16 * (r.width - w) / (actions - 1);
+            self.button(
+                Rect::new(x, buttons, w, height),
+                KeyCode::Char(key),
+                label,
+                false,
+            );
+        }
+        self.menu_footer("Enter View");
+    }
+
     fn settings(&mut self, selected: Setting, timer: &str, hostname: &str, visual: &Visual) {
         let r = self.layout.panel;
         let mono = self.p.depth == Depth::Mono;
@@ -350,7 +467,7 @@ impl Painter<'_> {
             };
             let key = item.key();
             let active = selected == item;
-            let hover = self.pointer.hover == Some(key);
+            let hover = self.pointer.hover == Some(key.into());
             let gap = u16::from(roomy && i >= 2);
             let y = first + i as u16 + gap;
             let bounds = Rect::new(r.x, y, r.width, 1);
@@ -387,7 +504,10 @@ impl Painter<'_> {
                     .set_stringn(end - room as u16, y, value, room - 3, value_style);
                 self.buf.set_string(end - 3, y, "...", value_style);
             }
-            self.pointer.hits.push(Hit { bounds, key });
+            self.pointer.hits.push(Hit {
+                bounds,
+                key: key.into(),
+            });
         }
 
         if roomy {
@@ -405,6 +525,14 @@ impl Painter<'_> {
             }
         }
 
+        self.menu_footer(if selected.opens_page() {
+            "Enter Open"
+        } else {
+            "Enter Toggle"
+        });
+    }
+
+    fn menu_footer(&mut self, enter: &str) {
         let foot = self.layout.footer;
         let keys = if self.pointer.selecting {
             "F2 Mouse"
@@ -413,11 +541,6 @@ impl Painter<'_> {
         };
         self.buf
             .set_string(foot.x, foot.y, keys, self.base.fg(self.p.muted));
-        let enter = if selected.opens_page() {
-            "Enter Open"
-        } else {
-            "Enter Toggle"
-        };
         let back = "Esc Back";
         for (key, x, label) in [
             (
@@ -427,14 +550,14 @@ impl Painter<'_> {
             ),
             (KeyCode::Esc, foot.right() - back.len() as u16, back),
         ] {
-            let style = if self.pointer.hover == Some(key) {
+            let style = if self.pointer.hover == Some(key.into()) {
                 bold(self.base.fg(self.p.accent))
             } else {
                 self.base.fg(self.p.muted)
             };
             self.buf.set_string(x, foot.y, label, style);
             self.pointer.hits.push(Hit {
-                key,
+                key: key.into(),
                 bounds: Rect::new(x, foot.y, label.len() as u16, 1),
             });
         }
@@ -475,7 +598,8 @@ impl Painter<'_> {
         };
         let mut item = |x: u16, n: u8, label: &str| {
             let key = KeyCode::F(n);
-            let active = self.pointer.hover == Some(key) || (self.pointer.selecting && n == 2);
+            let active =
+                self.pointer.hover == Some(key.into()) || (self.pointer.selecting && n == 2);
             let style = if active {
                 bold(self.base.fg(self.p.accent))
             } else {
@@ -483,7 +607,7 @@ impl Painter<'_> {
             };
             self.buf.set_string(x, r.y, label, style);
             self.pointer.hits.push(Hit {
-                key,
+                key: key.into(),
                 bounds: Rect::new(x, r.y, label.len() as u16, 1),
             });
         };
@@ -509,6 +633,7 @@ impl Painter<'_> {
             "Cloudflare API token" => "02 / 03",
             "Apply DNS and encrypt settings?" => "03 / 03",
             "Vault passphrase" | "Repeat passphrase" => "VAULT",
+            _ if page.section == "HOSTNAMES" => page.title,
             _ if page.section == "OVERVIEW" && page.alert => "ATTENTION",
             _ if page.section == "OVERVIEW" && self.layout.brand.height == 4 => "Cloudflare",
             _ => "",
@@ -560,7 +685,7 @@ impl Painter<'_> {
     }
 
     fn button(&mut self, bounds: Rect, key: KeyCode, label: &str, primary: bool) {
-        let hover = self.pointer.hover == Some(key);
+        let hover = self.pointer.hover == Some(key.into());
         let style = if self.p.depth == Depth::Mono {
             if hover || primary {
                 bold(self.base.add_modifier(Modifier::REVERSED))
@@ -583,7 +708,10 @@ impl Painter<'_> {
             bounds.width as usize,
             style,
         );
-        self.pointer.hits.push(Hit { key, bounds });
+        self.pointer.hits.push(Hit {
+            key: key.into(),
+            bounds,
+        });
     }
 
     fn actions(&mut self, page: &Page<'_>, fits: bool, y: u16, height: u16) {
@@ -769,6 +897,77 @@ fn wrap(text: &str, width: usize) -> impl Iterator<Item = &str> {
 mod tests {
     use super::*;
     #[test]
+    fn hostname_selection_and_all_actions_fit_while_the_list_scrolls() {
+        let mut pointer = Pointer::default();
+        let mut visual = Visual::default();
+        let long = format!("nas.{}example.net", "long.".repeat(45));
+        let rows = (0..elgddns::vault::MAX_HOSTS)
+            .map(|i| HostRow {
+                name: &long,
+                families: "A + AAAA",
+                status: if i == 15 {
+                    "Failed".into()
+                } else {
+                    "23 min ago".into()
+                },
+                failed: i == 15,
+            })
+            .collect::<Vec<_>>();
+        for (width, height) in [(40, 14), (55, 17), (63, 19), (80, 24), (105, 27), (192, 54)] {
+            let area = Rect::new(0, 0, width, height);
+            for depth in [Depth::Mono, Depth::Basic, Depth::Indexed, Depth::Rgb] {
+                for selected in [0, 5, 9, 15] {
+                    let page = Page {
+                        section: "HOSTNAMES",
+                        title: "1 / 16",
+                        lines: &[],
+                        field: None,
+                        alert: false,
+                        controls: Controls::Hosts {
+                            selected,
+                            rows: &rows,
+                        },
+                    };
+                    let mut buf = Buffer::empty(area);
+                    assert!(visual.draw(&mut buf, area, depth, &page, false, &mut pointer));
+                    let text = buf.content.iter().map(|c| c.symbol()).collect::<String>();
+                    for s in [
+                        "A Add",
+                        "E Edit",
+                        "R Remove",
+                        "Enter View",
+                        "Esc Back",
+                        "nas.",
+                        "...",
+                    ] {
+                        assert!(text.contains(s), "{s} missing at {width}x{height}");
+                    }
+                    if selected == 15 {
+                        assert!(text.contains("Failed"));
+                    }
+                    assert!(
+                        pointer
+                            .hits
+                            .iter()
+                            .any(|hit| hit.key == Action::SelectHost(selected))
+                    );
+                    for (i, hit) in pointer.hits.iter().enumerate() {
+                        assert_eq!(hit.bounds.intersection(area), hit.bounds);
+                        assert!(
+                            pointer.hits[..i]
+                                .iter()
+                                .all(|h| !h.bounds.intersects(hit.bounds))
+                        );
+                    }
+                    if height >= 50 {
+                        assert_eq!(pointer.hits.len(), rows.len() + 5);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn settings_and_main_actions_fit_and_have_distinct_click_targets() {
         let mut visual = Visual::default();
         let mut pointer = Pointer::default();
@@ -826,7 +1025,7 @@ mod tests {
                     }));
                     for item in Setting::ALL {
                         assert!(text.contains(item.labels().1));
-                        assert!(pointer.hits.iter().any(|h| h.key == item.key()));
+                        assert!(pointer.hits.iter().any(|h| h.key == item.key().into()));
                     }
                     assert_eq!(pointer.hits.len(), Setting::ALL.len() + 2);
                     for (i, hit) in pointer.hits.iter().enumerate() {
@@ -874,7 +1073,12 @@ mod tests {
                 assert!(text.contains("Q Close"));
                 assert!(!text.contains("Q Quit"));
                 assert!(!text.contains("F3 Pause"));
-                assert!(pointer.hits.iter().any(|h| h.key == KeyCode::Char('q')));
+                assert!(
+                    pointer
+                        .hits
+                        .iter()
+                        .any(|h| h.key == KeyCode::Char('q').into())
+                );
             }
         }
     }
@@ -991,7 +1195,7 @@ mod tests {
                     KeyCode::F(3),
                     KeyCode::F(4),
                 ] {
-                    assert!(pointer.hits.iter().any(|h| h.key == key));
+                    assert!(pointer.hits.iter().any(|h| h.key == key.into()));
                 }
             }
         }
@@ -1079,7 +1283,7 @@ mod tests {
             let next = pointer
                 .hits
                 .iter()
-                .find(|hit| hit.key == KeyCode::Enter)
+                .find(|hit| hit.key == KeyCode::Enter.into())
                 .unwrap()
                 .bounds;
             page.field = None;
@@ -1102,13 +1306,13 @@ mod tests {
                         pointer
                             .hits
                             .iter()
-                            .all(|hit| matches!(hit.key, KeyCode::F(_)))
+                            .all(|hit| matches!(hit.key, Action::Key(KeyCode::F(_))))
                     );
                 } else {
                     let action = pointer
                         .hits
                         .iter()
-                        .find(|hit| !matches!(hit.key, KeyCode::F(_)))
+                        .find(|hit| !matches!(hit.key, Action::Key(KeyCode::F(_))))
                         .unwrap();
                     assert_eq!(next.y, action.bounds.y);
                 }
@@ -1176,7 +1380,12 @@ mod tests {
         let mut buf = Buffer::empty(area);
         let mut pointer = Pointer::default();
         assert!(Visual::default().draw(&mut buf, area, Depth::Rgb, &page, false, &mut pointer));
-        assert!(pointer.hits.iter().any(|h| h.key == KeyCode::Char('y')));
+        assert!(
+            pointer
+                .hits
+                .iter()
+                .any(|h| h.key == KeyCode::Char('y').into())
+        );
     }
 
     #[test]
@@ -1255,7 +1464,12 @@ mod tests {
         page.section = "REVIEW";
         assert!(!visual.draw(&mut buffer, area, Depth::Rgb, &page, false, &mut pointer));
         assert_eq!(visual.scroll, 0);
-        assert!(!pointer.hits.iter().any(|h| h.key == KeyCode::Char('y')));
+        assert!(
+            !pointer
+                .hits
+                .iter()
+                .any(|h| h.key == KeyCode::Char('y').into())
+        );
     }
 
     #[test]

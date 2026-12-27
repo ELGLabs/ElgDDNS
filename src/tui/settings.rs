@@ -36,7 +36,7 @@ impl Setting {
     pub fn labels(self) -> (&'static str, &'static str) {
         match self {
             Self::Timer => ("T", "Timer"),
-            Self::Profile => ("E", "Hostname & token"),
+            Self::Profile => ("E", "Hostnames & tokens"),
             Self::Color => ("F", "Colors"),
             Self::Motion => ("F3", "Animation"),
             Self::Pixels => ("F4", "Pixel mode"),
@@ -51,7 +51,7 @@ impl Setting {
     pub fn help(self) -> &'static str {
         match self {
             Self::Timer => "Enable background sync, change its interval or stop it.",
-            Self::Profile => "Edit the hostname and API token. Review DNS changes before saving.",
+            Self::Profile => "Add, edit or remove names and their API tokens.",
             Self::Color => "Switch between terminal colors and monochrome for this session.",
             Self::Motion => "Pause or resume the animation for this session.",
             Self::Pixels => "Use ASCII blocks if the logo looks broken in your terminal.",

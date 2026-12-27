@@ -2,16 +2,28 @@
 use crossterm::event::{KeyCode, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    Key(KeyCode),
+    SelectHost(usize),
+}
+
+impl From<KeyCode> for Action {
+    fn from(key: KeyCode) -> Self {
+        Self::Key(key)
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Hit {
     pub bounds: Rect,
-    pub key: KeyCode,
+    pub key: Action,
 }
 
 #[derive(Default)]
 pub struct Pointer {
     pub hits: Vec<Hit>,
-    pub hover: Option<KeyCode>,
+    pub hover: Option<Action>,
     pressed: Option<Hit>,
     pub selecting: bool,
 }
@@ -20,7 +32,7 @@ pub struct Pointer {
 pub enum Response {
     Ignore,
     Repaint,
-    Activate(KeyCode),
+    Activate(Action),
 }
 
 impl Pointer {
@@ -78,7 +90,7 @@ mod tests {
 
     #[test]
     fn click_requires_matching_press_and_release_without_drag() {
-        let key = KeyCode::Char('y');
+        let key = Action::Key(KeyCode::Char('y'));
         let mut p = Pointer::default();
         p.hits.push(Hit {
             bounds: Rect::new(2, 3, 10, 1),

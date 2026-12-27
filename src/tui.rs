@@ -1,10 +1,11 @@
 //! Fullscreen rendering and input are isolated from CLI and scheduled runs.
 mod brand;
+mod hosts;
 mod pointer;
 mod settings;
 mod view;
 
-use crate::app::{HostAction, Input, Session, SyncKind, Wizard, now};
+use crate::app::{Input, Session, SyncKind, Wizard, now};
 use crate::schedule;
 use crossterm::{
     cursor::Show,
@@ -55,6 +56,7 @@ struct Screen {
 
 enum Wake {
     Input(Event),
+    SelectHost(usize),
     Paint,
     Deadline,
 }
@@ -151,7 +153,10 @@ impl Screen {
                     return Ok(Wake::Paint);
                 }
                 Event::Mouse(mouse) => match self.pointer.respond(mouse) {
-                    pointer::Response::Activate(code) => code.into(),
+                    pointer::Response::Activate(pointer::Action::Key(code)) => code.into(),
+                    pointer::Response::Activate(pointer::Action::SelectHost(index)) => {
+                        return Ok(Wake::SelectHost(index));
+                    }
                     pointer::Response::Repaint => return Ok(Wake::Paint),
                     pointer::Response::Ignore => continue,
                 },
@@ -319,7 +324,7 @@ impl Wizard for Screen {
                         }
                     }
                     Ok(Wake::Input(Event::Paste(data))) => drop(Zeroizing::new(data)),
-                    Ok(Wake::Input(_) | Wake::Deadline) | Err(CANCEL) => {}
+                    Ok(Wake::Input(_) | Wake::SelectHost(_) | Wake::Deadline) | Err(CANCEL) => {}
                     // Finish an authorized write even if the terminal closes.
                     // The caller must still be able to persist its result.
                     Err(_) => break,
@@ -407,6 +412,11 @@ fn dashboard(
         let count = session.hosts.len();
         let profile = &session.hosts[active].profile;
         if let Some(selected) = menu {
+            let names = if count == 1 {
+                profile.hostname.clone()
+            } else {
+                format!("{count} names")
+            };
             screen.present(
                 Page {
                     section: "SETTINGS",
@@ -417,7 +427,7 @@ fn dashboard(
                     controls: Controls::Settings {
                         selected,
                         timer: &timer_text,
-                        hostname: &profile.hostname,
+                        hostname: &names,
                     },
                 },
                 false,
@@ -460,10 +470,7 @@ fn dashboard(
                 }
             }
             if !session.state.failed.is_empty() && count > 1 {
-                lines.push(format!(
-                    "Check failed for {} record(s). Left/Right to switch names.",
-                    session.state.failed.len()
-                ));
+                lines.push("Check failed on one or more names. Press E to see the list.".into());
             }
             lines.push(format!("Vault  {}", session.protection()));
             lines.push(format!("Timer  {timer_text}"));
@@ -587,14 +594,18 @@ fn dashboard(
                 }
             }
             KeyCode::Char('e' | 'E') => {
-                match Session::setup(store, screen, Some((&session, HostAction::Edit, active))) {
-                    Ok(Some(new)) => {
+                match hosts::manage(screen, store, &mut session, &mut active) {
+                    Ok(hosts::Exit::Back) => {}
+                    Err(CANCEL) => return Err(CANCEL),
+                    Ok(exit) => {
                         menu = None;
-                        session = new;
-                        message = "Settings saved.".into();
+                        message = if matches!(exit, hosts::Exit::Saved) {
+                            "Settings saved.".into()
+                        } else {
+                            String::new()
+                        };
                         alert = false;
                     }
-                    Ok(None) | Err(CANCEL) => {}
                     Err(error) => {
                         menu = None;
                         (timer_state, timer_text) = timer_info(store);

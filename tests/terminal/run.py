@@ -240,7 +240,7 @@ def exercise_settings(exe, home):
         (b"OVERVIEW", click(91, 22)),  # Q Close UI
     ], tui=True)
     menu = final_screen(data.rsplit(b"OVERVIEW", 1)[0])
-    for label in ("Timer", "Hostname & token", "Colors", "Animation", "Pixel mode", "Mouse"):
+    for label in ("Timer", "Hostnames & tokens", "Colors", "Animation", "Pixel mode", "Mouse"):
         assert label in menu
     assert any("Animation" in row and "Off" in row for row in menu.splitlines())
     assert any("Pixel mode" in row and "ASCII" in row for row in menu.splitlines())
@@ -255,8 +255,10 @@ def exercise_settings(exe, home):
         unlock,
         (b"OVERVIEW", b"s"),
         (b"SETTINGS", b"\x1b[B\r"),
+        ("Enter View", b"e"),
         (b"01 / 03", b"\x1b"),
-        (b"SETTINGS", b"\x1bOQ"),
+        ("Enter View", b"\x1b"),
+        ("SETTINGS", b"\x1bOQ"),
         (b"\x1b[?1006l", b"\x1bOQ"),
         (b"\x1b[?1006h", b"\x1b"),
         (b"OVERVIEW", b"q"),
