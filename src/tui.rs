@@ -54,7 +54,7 @@ struct Screen {
 enum Wake {
     Input(Event),
     Paint,
-    Sync,
+    Deadline,
 }
 
 impl Screen {
@@ -92,13 +92,13 @@ impl Screen {
         Ok(true)
     }
 
-    // The absolute sync deadline wins over animation, keyboard repeats
-    // and ignored mouse motion. A stream of events cannot starve a sync.
+    // An absolute deadline keeps worker polling and dashboard refreshes
+    // responsive even under continuous keyboard or mouse input.
     fn input(&mut self, deadline: Option<Instant>) -> Result<Wake> {
         loop {
             let now = Instant::now();
             if deadline.is_some_and(|at| at <= now) {
-                return Ok(Wake::Sync);
+                return Ok(Wake::Deadline);
             }
             let frame = self.animated().then_some(self.next_frame);
             if frame.is_some_and(|at| at <= now) {
@@ -298,7 +298,7 @@ impl Wizard for Screen {
                         }
                     }
                     Ok(Wake::Input(Event::Paste(data))) => drop(Zeroizing::new(data)),
-                    Ok(Wake::Input(_) | Wake::Sync) | Err(CANCEL) => {}
+                    Ok(Wake::Input(_) | Wake::Deadline) | Err(CANCEL) => {}
                     // Finish an authorized write even if the terminal closes.
                     // The caller must still be able to persist its result.
                     Err(_) => break,
@@ -316,6 +316,8 @@ impl Wizard for Screen {
                 section: "WORKING",
                 title: if message.starts_with("Protecting") {
                     "Local vault"
+                } else if message.contains("background") || message.contains("schedule") {
+                    "Background updates"
                 } else {
                     "Cloudflare DNS"
                 },
@@ -381,7 +383,7 @@ fn dashboard(
             false,
         )?;
         let code = match screen.input(Some(refresh))? {
-            Wake::Sync => {
+            Wake::Deadline => {
                 refresh = Instant::now() + Duration::from_secs(5);
                 timer = schedule::status(store).unwrap_or_else(String::from);
                 if let Ok(state) = crate::app::read_cache(store) {

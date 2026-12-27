@@ -166,7 +166,9 @@ pub fn offer(store: &Storage, ui: &mut impl Wizard, session: &Session) -> Result
     let (mut mode, legacy) = if previous.mode.native() {
         (previous.mode, false)
     } else if session.unattended && !running {
-        native::select(exe)?
+        ui.working("Checking available background options...", || {
+            native::select(exe)
+        })?
     } else {
         (Mode::Worker, false)
     };
@@ -229,7 +231,9 @@ pub fn offer(store: &Storage, ui: &mut impl Wizard, session: &Session) -> Result
         }
         .save(&lock)?;
         if mode == Mode::Worker {
-            worker::wait_for_stop(store)?;
+            ui.working("Stopping the background worker...", || {
+                worker::wait_for_stop(store)
+            })?;
         }
         return Ok("Background checks stopped.".into());
     };
@@ -270,7 +274,9 @@ pub fn offer(store: &Storage, ui: &mut impl Wizard, session: &Session) -> Result
     plan.save(&lock)?;
     if mode == Mode::Worker
         && store.worker_lease()?.is_some()
-        && let Err(error) = worker::start(session)
+        && let Err(error) = ui.working("Starting the background worker...", || {
+            worker::start(session)
+        })
     {
         previous.save(&lock)?;
         return Err(error);

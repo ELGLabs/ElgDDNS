@@ -289,8 +289,10 @@ def exercise_worker(exe, home, real_minute):
         # S opens the timer. Select a custom interval and exit the TUI.
         data = terminal(exe, home, [
             (b"Vault passphrase", PASSWORD + b"\r"),
-            (b"OVERVIEW", b"sy7\rq"),
+            (b"OVERVIEW", b"sy7\r"),
+            (b"OVERVIEW", b"q"),
         ], tui=True)
+        assert "Starting the background worker" in final_screen(data.rsplit(b"OVERVIEW", 1)[0])
         assert "Background / 7 min" in final_screen(data)
         assert plan()["minutes"] == 7 and plan()["mode"] == "worker"
         assert worker_active(profile)
@@ -310,10 +312,12 @@ def exercise_worker(exe, home, real_minute):
             assert json.loads(record.read_text())["content"] == "1.1.1.1"
         for item in profile.iterdir():
             assert TOKEN not in item.read_bytes() and PASSWORD not in item.read_bytes()
-        terminal(exe, home, [
+        data = terminal(exe, home, [
             (b"Vault passphrase", PASSWORD + b"\r"),
-            (b"OVERVIEW", b"sy0\ryq"),
+            (b"OVERVIEW", b"sy0\ry"),
+            (b"OVERVIEW", b"q"),
         ], tui=True)
+        assert "Stopping the background worker" in final_screen(data.rsplit(b"OVERVIEW", 1)[0])
         assert plan()["mode"] == "off"
         wait_for(lambda: not worker_active(profile), 6)
         # Now the CLI can restart it, keep the default with Enter, then stop.
