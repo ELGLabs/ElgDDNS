@@ -247,3 +247,24 @@ fn stale_second_preview_stops_the_entire_batch_before_writes() {
     ));
     assert_eq!(api.writes.get(), 0);
 }
+
+#[test]
+fn a_failed_background_check_cannot_be_hidden_by_a_recent_cache_hit() {
+    let api = Fake::default();
+    api.existing.borrow_mut().push("1.1.1.1");
+    let (profile, mut state) = Draft::inspect(&api, host(), lookup)
+        .unwrap()
+        .confirm(&api, 1)
+        .unwrap();
+    api.existing.borrow_mut().clear();
+    for at in [2, 3] {
+        let items = reconcile(&api, &profile, &mut state, lookup, at, at == 2).unwrap();
+        assert!(items[0].result.is_err());
+        assert_eq!(state.failed.len(), 1);
+        assert_eq!(state.get(&profile.zone, "A").unwrap().verified, 1);
+    }
+    api.existing.borrow_mut().push("1.1.1.1");
+    let items = reconcile(&api, &profile, &mut state, lookup, 4, false).unwrap();
+    assert_eq!(items[0].result.unwrap().1, Status::Verified);
+    assert!(state.failed.is_empty());
+}

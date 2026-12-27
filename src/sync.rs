@@ -6,7 +6,7 @@ use crate::{
 };
 use pbkdf2::sha2::{Digest, Sha256};
 use serde::{Deserialize, Serialize};
-use std::{cell::OnceCell, net::IpAddr};
+use std::{net::IpAddr, sync::OnceLock};
 
 pub const RECHECK_SECS: u64 = 6 * 60 * 60;
 const CHANGED: &str = "DNS changed during setup. Review the new values and try again.";
@@ -27,6 +27,10 @@ pub struct Profile {
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct State {
     pub entries: Vec<Entry>,
+    /// A failed check leaves the last known good IP and time intact, but
+    /// the next one-off check must retry it instead of using the cache.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub failed: Vec<String>,
     /// Completion time of the last successful automatic sync. Manual
     /// checks never update it. Older caches do not have this field.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -68,8 +72,8 @@ pub struct Outcome {
 pub fn shared_lookup(
     lookup: impl Fn(Family) -> Result<IpAddr>,
 ) -> impl Fn(Family) -> Result<IpAddr> {
-    let v4 = OnceCell::new();
-    let v6 = OnceCell::new();
+    let v4 = OnceLock::new();
+    let v6 = OnceLock::new();
     move |family| {
         let cell = match family {
             Family::V4 => &v4,
@@ -207,9 +211,13 @@ impl State {
     pub fn bind<'a>(&mut self, profiles: impl Iterator<Item = &'a Profile> + Clone) {
         let single = profiles.clone().count() == 1;
         let mut entries = Vec::new();
+        let mut failed = Vec::new();
         for profile in profiles {
             for target in &profile.targets {
                 let key = Self::key(&profile.zone, &target.id);
+                if self.failed.contains(&key) {
+                    failed.push(key.clone());
+                }
                 if let Some(index) = self.entries.iter().position(|e| {
                     (e.id == key || (single && e.id == target.id))
                         && Family::of(e.ip) == target.family
@@ -221,6 +229,11 @@ impl State {
             }
         }
         self.entries = entries;
+        self.failed = failed;
+    }
+
+    pub fn failed(&self, zone: &str, id: &str) -> bool {
+        !self.failed.is_empty() && self.failed.contains(&Self::key(zone, id))
     }
 
     pub fn get(&self, zone: &str, id: &str) -> Option<&Entry> {
@@ -230,17 +243,19 @@ impl State {
 
     fn verify(&mut self, zone: &str, id: &str, ip: IpAddr, verified: u64) {
         let id = Self::key(zone, id);
+        self.failed.retain(|key| *key != id);
         self.entries.retain(|entry| entry.id != id);
         self.entries.push(Entry { id, ip, verified });
     }
 
     fn fresh(&self, zone: &str, id: &str, ip: IpAddr, now: u64) -> bool {
-        self.get(zone, id).is_some_and(|entry| {
-            entry.ip == ip
-                && now
-                    .checked_sub(entry.verified)
-                    .is_some_and(|age| age < RECHECK_SECS)
-        })
+        !self.failed(zone, id)
+            && self.get(zone, id).is_some_and(|entry| {
+                entry.ip == ip
+                    && now
+                        .checked_sub(entry.verified)
+                        .is_some_and(|age| age < RECHECK_SECS)
+            })
     }
 }
 
@@ -282,6 +297,9 @@ pub fn reconcile(
             state.verify(&profile.zone, &target.id, ip, now);
             Ok((ip, status))
         })();
+        if result.is_err() && !state.failed(&profile.zone, &target.id) {
+            state.failed.push(State::key(&profile.zone, &target.id));
+        }
         outcomes.push(Outcome {
             hostname: profile.hostname.clone(),
             family: target.family,

@@ -368,7 +368,9 @@ def exercise_headless(exe, home):
     run("--scheduled", expected=1)
     assert not record.exists()
     assert not json.loads(config.read_text())["success"]
-    assert cache.read_bytes() == verified
+    failed = json.loads(cache.read_text())
+    assert failed.pop("failed") == [failed["entries"][0]["id"]]
+    assert failed == json.loads(verified)
     changed["content"] = "8.8.8.8"
     record.write_text(json.dumps(changed))
     ip.write_text("1.0.0.1")

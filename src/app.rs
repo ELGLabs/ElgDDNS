@@ -217,6 +217,7 @@ impl Session {
             return Err("Settings changed. Reopen elgddns.");
         }
         self.state = read_cache(storage, &self.profile)?;
+        let prior_failures = self.state.failed.len();
         let results = reconcile(
             &Cloudflare::new(&self.token),
             &self.profile,
@@ -231,9 +232,10 @@ impl Session {
         {
             self.state.last_background = Some(now());
         }
-        if results
-            .iter()
-            .any(|o| matches!(o.result, Ok((_, Status::Updated | Status::Verified))))
+        if prior_failures != self.state.failed.len()
+            || results
+                .iter()
+                .any(|o| matches!(o.result, Ok((_, Status::Updated | Status::Verified))))
         {
             save_cache(lock, &self.state)?;
         }
