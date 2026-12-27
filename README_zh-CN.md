@@ -6,6 +6,8 @@
 
 **即使运营商更换了公网 IP，你的 Cloudflare 域名也能继续指向正确的地址。** ElgDDNS 是一个用 Rust 编写的轻量级动态 DNS（DDNS）客户端，可在电脑、NAS 或路由器上运行。开启后台更新后，默认每分钟检查一次 IP，关闭终端后也会继续运行。只有在需要时才会修改 DNS 记录。
 
+[下载发布版](https://github.com/ELGLabs/elgddns/releases) · [选择动态链接、静态链接或 Lite 版（英文）](docs/en/platforms.md#release-downloads)
+
 ```sh
 ./elgddns       # 通过命令行配置或同步
 ./elgddns tui   # 打开 Ratatui 交互式面板

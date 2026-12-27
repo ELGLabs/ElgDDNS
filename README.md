@@ -6,6 +6,8 @@
 
 **Keep a Cloudflare DNS record pointed at your public IP, even when your ISP changes it.** ElgDDNS is a lightweight Dynamic DNS (DDNS) client written in Rust. Run it on a computer, NAS or router on your network. Enable background updates to check the IP every minute by default, even after you close the terminal. ElgDDNS writes to DNS only when a change is needed.
 
+[Download a release](https://github.com/ELGLabs/elgddns/releases) · [Choose a dynamic, static or Lite build](docs/en/platforms.md#release-downloads)
+
 ```sh
 ./elgddns       # Set up or sync from the command line
 ./elgddns tui   # Open the interactive Ratatui dashboard

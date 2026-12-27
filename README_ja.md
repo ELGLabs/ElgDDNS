@@ -6,6 +6,8 @@
 
 **プロバイダーがグローバル IP アドレスを変更しても、Cloudflare の DNS レコードを最新の状態に保てます。** ElgDDNS は Rust 製の軽量なダイナミック DNS（DDNS）クライアントです。パソコン、NAS、ルーターで動作します。バックグラウンド更新を有効にすると、端末を閉じた後も既定で 1 分ごとに IP を確認し、必要なときだけ DNS レコードを書き換えます。
 
+[リリースをダウンロード](https://github.com/ELGLabs/elgddns/releases) · [動的リンク版、静的リンク版、Lite 版の選び方（英語）](docs/en/platforms.md#release-downloads)
+
 ```sh
 ./elgddns       # コマンドラインで初期設定または同期を行う
 ./elgddns tui   # Ratatui の対話型ダッシュボードを開く

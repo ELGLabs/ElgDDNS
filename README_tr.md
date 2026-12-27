@@ -6,6 +6,8 @@
 
 **İnternet sağlayıcınız genel IP adresinizi değiştirdiğinde Cloudflare DNS kaydınız yeni adresi göstersin.** ElgDDNS, Rust ile yazılmış hafif bir dinamik DNS (DDNS) istemcisidir. Ağınızdaki bir bilgisayarda, NAS cihazında veya yönlendiricide çalıştırabilirsiniz. Arka planda güncellemeyi açtığınızda terminali kapatsanız bile IP adresi varsayılan olarak dakikada bir kontrol edilir. DNS kayıtları yalnızca gerektiğinde değiştirilir.
 
+[Sürümü indir](https://github.com/ELGLabs/elgddns/releases) · [Dinamik, statik veya Lite sürümünü seçin (İngilizce)](docs/en/platforms.md#release-downloads)
+
 ```sh
 ./elgddns       # Komut satırından kurulum veya eşitleme
 ./elgddns tui   # Etkileşimli Ratatui panelini açma
