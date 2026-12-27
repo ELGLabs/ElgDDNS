@@ -2,7 +2,7 @@
 
 [English](README.md) · [Tiếng Việt](README_vi.md) · [简体中文](README_zh-CN.md) · [繁體中文](README_zh-TW.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Bahasa Indonesia](README_id.md)
 
-[Español](README_es.md) · [Português (Brasil)](README_pt-BR.md) · **Français** · [Deutsch](README_de.md)
+[Español](README_es.md) · [Português (Brasil)](README_pt-BR.md) · **Français** · [Deutsch](README_de.md) · [Italiano](README_it.md) · [Türkçe](README_tr.md) · [Русский](README_ru.md) · [Українська](README_uk.md)
 
 **Gardez votre enregistrement DNS Cloudflare à jour même lorsque votre fournisseur d’accès change votre adresse IP publique.** ElgDDNS est un client DNS dynamique (DDNS) léger écrit en Rust. Installez-le sur un ordinateur, un NAS ou un routeur de votre réseau. Une fois les mises à jour en arrière-plan activées, il vérifie l’adresse IP toutes les minutes par défaut, même après la fermeture du terminal. Il ne modifie les enregistrements DNS qu’en cas de besoin.
 

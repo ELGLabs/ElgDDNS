@@ -2,7 +2,7 @@
 
 [English](README.md) · [Tiếng Việt](README_vi.md) · [简体中文](README_zh-CN.md) · [繁體中文](README_zh-TW.md) · [日本語](README_ja.md) · **한국어** · [Bahasa Indonesia](README_id.md)
 
-[Español](README_es.md) · [Português (Brasil)](README_pt-BR.md) · [Français](README_fr.md) · [Deutsch](README_de.md)
+[Español](README_es.md) · [Português (Brasil)](README_pt-BR.md) · [Français](README_fr.md) · [Deutsch](README_de.md) · [Italiano](README_it.md) · [Türkçe](README_tr.md) · [Русский](README_ru.md) · [Українська](README_uk.md)
 
 **인터넷 제공업체가 공인 IP를 바꿔도 Cloudflare DNS 레코드가 새 주소를 가리키도록 유지하세요.** ElgDDNS는 Rust로 만든 가벼운 동적 DNS(DDNS) 클라이언트입니다. 컴퓨터, NAS 또는 라우터에서 실행할 수 있습니다. 백그라운드 업데이트를 켜면 터미널을 닫아도 기본적으로 1분마다 IP를 확인하며, 필요할 때만 DNS를 변경합니다.
 
