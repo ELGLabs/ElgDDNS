@@ -75,7 +75,7 @@ Animasyon hızı saniyede en fazla 8 kare, SSH üzerinden 4 kare, MIPS üzerinde
 - **Mevcut kayıtlar.** ElgDDNS [PATCH](https://developers.cloudflare.com/api/dns/records/methods/edit/) ile yalnızca IP’yi değiştirir. TTL ve proxy ayarları korunur. İlk kurulumda yalnızca mevcut kayıtlarda bulunan ve cihazın algılayabildiği adres ailelerini yönetir.
 - **Yeni ana makine adları.** Bağlantıya göre A, AAAA veya her iki kaydın oluşturulması önerilir. **Yeni kayıtlar DNS only modunu kullanır ve genel IP adresini herkese açık hâle getirir.** TTL değeri Auto olarak ayarlanır.
 - **Çakışmalar.** CNAME, aynı türde birden fazla kayıt veya kayıt kimliğinde değişiklik olması ilgili güncellemeyi engeller. Bir adres ailesinin bağlantısı kesilirse diğerinin eşitlemesi sürebilir. ElgDDNS hiçbir kaydı silmez.
-- **IP değişmezse.** Zamanlanmış kontroller 6 saate kadar DNS yönetim API’sine çağrı yapmayı atlayabilir. Önbellek yalnızca doğrulama başarılı olduğunda güncellenir.
+- **IP değişmezse.** Her zamanlanmış kontrolde Cloudflare DNS kayıtları okunur. A ve AAAA için tek sorgu yapılır. Yalnızca eşleşmeyen kayıtlar güncellenir. **Last auto sync** son başarılı otomatik eşitlemeyi, **DNS verified** ise her kaydın en son ne zaman başarıyla doğrulandığını gösterir.
 - **IP algılama.** OpenWrt’te WAN tarafında tek bir genel IPv4 adresi varsa bu adres tercih edilir. Diğer durumlarda HTTPS üzerinden [Cloudflare Trace](https://developers.cloudflare.com/fundamentals/reference/cdn-cgi-endpoint/) tanılama hizmeti kullanılır. Geçerli bir IP alınamazsa ilgili adres ailesinin DNS kayıtları korunur.
 
 DDNS yönlendiricide bağlantı noktası açmaz ve CGNAT kısıtlamalarını aşmaz. VPN veya birden fazla internet bağlantısı kullanıyorsanız onaylamadan önce algılanan IP’yi kontrol edin.

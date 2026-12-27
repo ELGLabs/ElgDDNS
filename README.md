@@ -75,7 +75,7 @@ Animation is capped at 8 frames per second, 4 over SSH and 2.5 on MIPS. It pause
 - **Existing records.** ElgDDNS uses [PATCH](https://developers.cloudflare.com/api/dns/records/methods/edit/) to change only the IP, preserving TTL and proxy settings. Initial setup picks up only existing address families that the device can detect.
 - **New hostnames.** Depending on connectivity, ElgDDNS proposes an A record, an AAAA record or both. **New records use DNS only and expose the public IP.** TTL is set to Auto.
 - **Conflicts.** A CNAME, duplicate records of the same type or a changed record ID blocks the affected update. If one IP family loses connectivity, the other can still sync. ElgDDNS never deletes records.
-- **Unchanged IP.** Scheduled checks skip the DNS management API for up to 6 hours. The cache updates only after successful verification.
+- **Stable IP.** Every scheduled check reads Cloudflare DNS, even when your IP stays the same. A and AAAA share one lookup. The client sends a change only if a record differs. **Last auto sync** shows the last successful background run. **DNS verified** shows the last successful check for each record.
 - **IP detection.** On OpenWrt, ElgDDNS prefers a single public WAN IPv4 address when available. Otherwise it uses the [Cloudflare Trace](https://developers.cloudflare.com/fundamentals/reference/cdn-cgi-endpoint/) diagnostic endpoint over HTTPS. If detection fails, DNS stays unchanged for that address family.
 
 DDNS does not open router ports or bypass CGNAT. If you use a VPN or multiple uplinks, check the detected IP before confirming.

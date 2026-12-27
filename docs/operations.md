@@ -7,7 +7,7 @@ Mỗi tài khoản hệ điều hành có thư mục riêng `~/.elglabs/elgddns/
 | File | Nội dung |
 | --- | --- |
 | `vault.bin` | API token, hostname, Zone ID, danh sách ID bản ghi, được mã hóa cùng nhau bằng XChaCha20-Poly1305 |
-| `state.json` | IP, ID và mốc xác minh gần nhất, lưu dạng rõ để làm cache |
+| `state.json` | IP, ID, lần xác minh gần nhất và lần đồng bộ tự động thành công gần nhất, lưu dạng rõ để làm cache |
 | `schedule.json` | Chế độ, chu kỳ phút, mốc tính lịch và trạng thái lần kiểm tra nền gần nhất. Tiến trình `Background` tính giờ trong RAM, chỉ ghi kết quả đầu tiên và khi chuyển giữa thành công và thất bại để giảm ghi lên bộ nhớ flash. Không chứa token |
 | `worker.lock` | Khóa riêng cho tiến trình nền hoặc dịch vụ. File vẫn có thể tồn tại sau khi dừng |
 | `sync.lock` | File khóa đồng bộ. Hệ điều hành nhả khóa khi tiến trình thoát |
@@ -46,6 +46,10 @@ Chạy `./elglabs` trong terminal hoặc mở `./elglabs tui`, nhấn `S` để 
 Lịch hệ điều hành gọi `elglabs --scheduled` mỗi phút. Nếu chưa đến hạn, chương trình thoát trước khi mở kho hay kết nối Cloudflare. Ví dụ, đặt 7 phút và kiểm tra lúc 10:58 thì lượt tiếp theo đến hạn lúc 11:05. Lịch có thể trễ khi máy ngủ, mất mạng hoặc bận đồng bộ. Lượt chạy lại không phát lại toàn bộ các lượt đã lỡ. Đồng bộ thủ công bằng `U` không thay đổi chu kỳ.
 
 Khi chỉ dùng mật khẩu, tiến trình riêng nhận khóa qua đường ống một lần rồi giữ trong RAM. Không có mật khẩu hoặc token trong tham số lệnh hay lịch. Sau khi khởi động lại máy Linux sử dụng kernel keyring, mở ứng dụng để nhập lại mật khẩu. Nếu cần tiếp tục sau khi ngắt SSH hoặc khi chưa đăng nhập, dùng [dịch vụ hệ thống](services.md).
+
+**Đọc thời gian trên màn hình tổng quan.** `Last auto sync` chỉ thay đổi khi tất cả bản ghi trong một lượt chạy nền đều thành công. `DNS verified` hiển thị lần xác minh gần nhất của từng bản ghi, kể cả khi kiểm tra thủ công bằng `U`. TUI đọc lại dữ liệu sau mỗi 5 giây. Sau khi nâng cấp, chờ lượt nền thành công đầu tiên để thấy mốc tự động.
+
+Mỗi lượt chạy nền đến hạn dùng chung một lần đọc DNS trên Cloudflare cho A và AAAA. Khi khớp, chương trình chỉ cập nhật thời gian trong file cục bộ. Nếu bản ghi có cùng ID bị đổi IP ở nơi khác, lần chạy kế tiếp sẽ đưa nó về IP của máy này. Chỉ nên dùng hostname riêng cho DDNS. Lệnh CLI chạy một lần có thể dùng cache tối đa 6 giờ khi IP không đổi.
 
 **Kiểm tra trạng thái** ở dòng `Timer`. `Off` là chưa bật, `Stopped` là tiến trình đã thoát. `last check failed` cho biết lượt kiểm tra trước bị lỗi. Với lịch hệ điều hành, `overdue` cho biết đã trễ hơn chu kỳ cộng 90 giây. Tên bộ lập lịch phản ánh cấu hình đã lưu. Để kiểm tra dịch vụ thực tế, dùng `systemctl --user status elgddns.timer`, `crontab -l`, `launchctl print "gui/$(id -u)/org.elglabs.elgddns"` hoặc xem `ELGLabs-elgddns` trong Task Scheduler.
 

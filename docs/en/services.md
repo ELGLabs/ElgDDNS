@@ -78,4 +78,4 @@ See the [Docker example with a restart policy](platforms.md#docker). With runit,
 
 ## Verify the installation
 
-Check the account, vault path and service status. Close the terminal, wait one interval and check the service manager's logs. If the IP is stable, ElgDDNS may return `Unchanged` and leave the cache untouched. Test logout and reboot before relying on the service to ensure it can unlock the vault at startup.
+Check the account, vault path and service status. Close the terminal, wait one interval and check the service manager's logs. A match returns `Verified`. A successful change returns `Updated`. Test logout and reboot before relying on the service to ensure it can unlock the vault at startup.

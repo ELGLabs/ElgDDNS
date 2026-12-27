@@ -76,4 +76,4 @@ Xem [ví dụ Docker có chính sách khởi động lại](platforms.md#docker)
 
 ### Kiểm tra sau khi cài
 
-Kiểm tra tài khoản, đường dẫn kho và trạng thái dịch vụ. Đóng terminal, đợi qua một chu kỳ và kiểm tra nhật ký của trình quản lý dịch vụ. Nếu IP ổn định, ElgDDNS có thể trả `Unchanged` và không ghi lại cache. Khi triển khai chính thức, thử cả đăng xuất và khởi động lại máy để kiểm tra nguồn mở kho có sẵn đúng lúc.
+Kiểm tra tài khoản, đường dẫn kho và trạng thái dịch vụ. Đóng terminal, đợi qua một chu kỳ và kiểm tra nhật ký của trình quản lý dịch vụ. Khi IP và DNS khớp, dịch vụ trả `Verified`. Nếu phải cập nhật bản ghi, dịch vụ trả `Updated`. Khi triển khai chính thức, thử cả đăng xuất và khởi động lại máy để kiểm tra nguồn mở kho có sẵn đúng lúc.

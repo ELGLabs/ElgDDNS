@@ -9,7 +9,7 @@ Each OS account has its own `~/.elglabs/elgddns/` directory. On Windows, `~` ref
 | File | Contents |
 | --- | --- |
 | `vault.bin` | API token, hostname, zone ID and record IDs encrypted together with XChaCha20-Poly1305 |
-| `state.json` | Plaintext cache of IP addresses, record IDs and verification times |
+| `state.json` | Plaintext cache of IP addresses, record IDs, verification times and the last successful automatic sync |
 | `schedule.json` | Mode, interval in minutes, timing reference and last background check status. The detached worker keeps time in RAM and writes only its first result and changes between success and failure to limit flash wear. No token |
 | `worker.lock` | Exclusive lock for the background worker or service. The file can remain after the process stops |
 | `sync.lock` | Prevents concurrent syncs. The OS releases the lock when the process exits |
@@ -48,6 +48,10 @@ Run `./elglabs` in a terminal or open `./elglabs tui` and press `S` for **Settin
 The OS scheduler runs `elglabs --scheduled` every minute. If a check is not due, the process exits before opening the vault or connecting to Cloudflare. At a 7-minute interval, a check at 10:58 makes the next one due at 11:05. Sleep, network outages or another sync can delay a check. Missed checks are not replayed in a burst. A manual check with `U` leaves the interval unchanged.
 
 For a passphrase-only worker, the parent sends the key once over a pipe. The worker holds it in memory. Neither the passphrase nor the token appears in command arguments or the schedule. On Linux, if you use the kernel keyring, reopen the app to enter your passphrase after a reboot. For operation before login or after an SSH disconnect, use a [system service](services.md).
+
+**Reading the overview.** `Last auto sync` advances only when all records in a background run succeed. `DNS verified` shows each record’s most recent verification, including manual checks with `U`. The dashboard reloads the local data every 5 seconds. After an upgrade, the automatic timestamp appears after the first successful background run.
+
+Each due background check uses one Cloudflare DNS lookup for both A and AAAA. A match only updates the local timestamps. If someone edits the IP of a managed record without changing its ID, the next run restores the device’s IP. Use a dedicated DDNS hostname. One-off CLI runs may use cached results for up to 6 hours if the IP stays the same.
 
 **Read the `Timer` line.** `Off` means no schedule is enabled. `Stopped` means the worker has exited. `last check failed` indicates an unsuccessful check. For an OS schedule, `overdue` means more than one interval plus 90 seconds has elapsed. The scheduler name reflects the saved configuration. Inspect the actual job with `systemctl --user status elgddns.timer`, `crontab -l`, `launchctl print "gui/$(id -u)/org.elglabs.elgddns"` or the `ELGLabs-elgddns` task in Windows Task Scheduler.
 

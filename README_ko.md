@@ -75,7 +75,7 @@ Windows에서는 빌드 후 저장소 루트에서 `.\target\release\elglabs.exe
 - **기존 레코드.** [PATCH](https://developers.cloudflare.com/api/dns/records/methods/edit/)로 IP만 업데이트하여 TTL과 프록시 설정을 유지합니다. 처음 설정할 때는 기존 레코드 중 기기에서 감지할 수 있는 주소 유형만 관리합니다.
 - **새 호스트 이름.** 네트워크 연결 상태에 따라 A, AAAA 또는 두 레코드 모두를 만들도록 제안합니다. **새 레코드는 DNS only 모드로 생성되며 공인 IP가 노출됩니다.** TTL은 Auto입니다.
 - **충돌.** CNAME, 같은 유형의 중복 레코드 또는 레코드 ID 변경이 감지되면 해당 업데이트를 중단합니다. 한 주소 유형의 연결이 끊겨도 다른 유형은 계속 동기화할 수 있습니다. 레코드를 삭제하지 않습니다.
-- **IP가 그대로인 경우.** 예약 작업은 최대 6시간 동안 DNS 관리 API 호출을 건너뜁니다. 검증에 성공한 후에만 캐시를 갱신합니다.
+- **IP가 그대로인 경우.** 예약 시간이 되면 매번 Cloudflare DNS를 조회합니다. A와 AAAA는 한 번에 조회하며 값이 다른 레코드만 수정합니다. **Last auto sync** 항목은 마지막으로 성공한 자동 동기화 시점을, **DNS verified** 항목은 각 레코드의 마지막 검증 성공 시점을 표시합니다.
 - **IP 감지.** OpenWrt에서는 WAN에 공인 IPv4 주소가 하나만 있으면 그 주소를 우선 사용합니다. 그 외에는 HTTPS로 [Cloudflare Trace](https://developers.cloudflare.com/fundamentals/reference/cdn-cgi-endpoint/) 진단 엔드포인트를 이용합니다. 유효한 IP를 얻지 못하면 해당 유형의 DNS 레코드를 유지합니다.
 
 DDNS는 라우터 포트를 열거나 CGNAT를 우회하지 않습니다. VPN이나 여러 인터넷 회선을 사용하는 경우 감지된 IP를 확인한 후 진행하세요.

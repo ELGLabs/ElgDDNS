@@ -75,7 +75,7 @@ Windows ではビルド後、リポジトリのルートから `.\target\release
 - **既存のレコード。** [PATCH](https://developers.cloudflare.com/api/dns/records/methods/edit/) で IP だけを更新し、TTL とプロキシ設定を維持します。初回は既存のレコードのうち、端末で検出できたアドレスの種類だけを管理します。
 - **新しいホスト名。** 接続状況に応じて A、AAAA、または両方の作成を提案します。**新規レコードは DNS only で、グローバル IP が公開されます。** TTL は Auto です。
 - **競合。** CNAME、同じ種類の重複レコード、レコード ID の変更を検出すると、該当する更新を停止します。片方の IP 系統が使えなくても、もう片方は同期できます。レコードを削除することはありません。
-- **IP が変わらない場合。** 定期実行では最長 6 時間、DNS 管理 API の呼び出しを省略します。キャッシュを更新するのは検証に成功したときだけです。
+- **IP が変わらない場合。** 定期実行のたびに Cloudflare の DNS を確認します。A と AAAA は 1 回の問い合わせで取得し、差分がある場合のみ更新します。**Last auto sync** は最後に成功した自動同期、**DNS verified** は各レコードの検証に最後に成功した時点を示します。
 - **IP の検出。** OpenWrt では WAN 側のグローバル IPv4 アドレスが 1 つだけあれば、それを優先します。それ以外は HTTPS で [Cloudflare Trace](https://developers.cloudflare.com/fundamentals/reference/cdn-cgi-endpoint/) の診断用エンドポイントを利用します。有効な IP を取得できない場合、その種類の DNS レコードは変更されません。
 
 DDNS でルーターのポート開放や CGNAT の回避はできません。VPN や複数の回線を使う場合は、確定する前に検出された IP を確認してください。

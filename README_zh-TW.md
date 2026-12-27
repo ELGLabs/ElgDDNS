@@ -75,7 +75,7 @@ cd target/release
 - **現有記錄。** 透過 [PATCH](https://developers.cloudflare.com/api/dns/records/methods/edit/) 只更新 IP，保留 TTL 和代理設定。初次設定時，只管理已有記錄且裝置能偵測到的位址類型。
 - **新主機名稱。** 程式會根據網路連線狀況，建議建立 A、AAAA 或兩種記錄。**新記錄採用 DNS only，會公開 IP 位址。** TTL 設為 Auto。
 - **衝突。** 遇到 CNAME、同類型的重複記錄或記錄 ID 變更時，程式會停止受影響的更新。若某一種位址類型無法連線，另一種仍可同步。程式不會刪除記錄。
-- **IP 未變更。** 排程檢查最長可達 6 小時無須呼叫 DNS 管理 API。只有驗證成功後才會更新快取。
+- **IP 未變更。** 每次排程到期仍會向 Cloudflare 查詢 DNS，A 和 AAAA 共用一次查詢。僅在記錄不符時才寫入。**Last auto sync** 顯示上次背景同步成功的時間，**DNS verified** 顯示每筆記錄上次驗證成功的時間。
 - **偵測 IP。** OpenWrt 優先採用唯一的 WAN 公用 IPv4 位址。其他情況會透過 HTTPS 存取 [Cloudflare Trace](https://developers.cloudflare.com/fundamentals/reference/cdn-cgi-endpoint/) 診斷端點。若無法取得有效的 IP，該位址類型的 DNS 記錄會維持原狀。
 
 DDNS 不會開啟路由器連接埠，也無法繞過 CGNAT。若使用 VPN 或多條網路線路，請先核對偵測到的 IP 再確認。

@@ -75,7 +75,7 @@ Hiệu ứng chạy tối đa 8 khung hình/giây, giảm còn 4 qua SSH và 2,5
 - Với bản ghi hiện có, chỉ cập nhật IP bằng [PATCH](https://developers.cloudflare.com/api/dns/records/methods/edit/). TTL và Proxy được giữ nguyên. Lần đầu chỉ nhận quản lý những loại địa chỉ hiện có và phát hiện được trên máy.
 - Với hostname mới, ứng dụng đề xuất tạo A, AAAA hoặc cả hai theo kết nối khả dụng. **Bản ghi mới dùng DNS only và công khai IP**. TTL ở chế độ Auto.
 - Khi gặp CNAME, bản ghi cùng loại bị trùng hoặc ID đã thay đổi, ứng dụng dừng thay vì đoán. Nếu một loại IP mất kết nối, loại còn lại vẫn có thể đồng bộ. Không xóa bản ghi.
-- Khi IP không đổi, các lượt chạy theo lịch bỏ qua API quản lý DNS tối đa 6 giờ. Chỉ cập nhật cache sau khi xác nhận thành công.
+- **Khi IP không đổi**, mỗi lượt đến hạn vẫn đọc DNS từ Cloudflare. A và AAAA dùng chung một lần đọc. Ứng dụng chỉ ghi khi bản ghi bị lệch. **Last auto sync** là lần đồng bộ nền gần nhất thành công. **DNS verified** là lần xác minh thành công gần nhất của từng bản ghi.
 - IPv4 trên OpenWrt ưu tiên địa chỉ WAN công khai duy nhất. Các trường hợp còn lại dùng HTTPS tới [Cloudflare Trace](https://developers.cloudflare.com/fundamentals/reference/cdn-cgi-endpoint/). Đây là endpoint chẩn đoán. Nếu không đọc được IP hợp lệ, ứng dụng giữ nguyên DNS của loại IP đó.
 
 DDNS không mở cổng trên router hoặc vượt qua CGNAT. Khi dùng VPN hay nhiều đường mạng, hãy kiểm tra IP phát hiện được trước khi xác nhận.

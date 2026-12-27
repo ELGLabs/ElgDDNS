@@ -75,7 +75,7 @@ cd target/release
 - **已有记录。** 通过 [PATCH](https://developers.cloudflare.com/api/dns/records/methods/edit/) 仅更新 IP，保留 TTL 和代理设置。首次配置时只接管已有记录且设备能检测到的地址类型。
 - **新主机名。** 根据网络连接情况，程序会建议创建 A、AAAA 或两者。**新记录使用 DNS only，公网 IP 会公开。** TTL 设为 Auto。
 - **冲突。** 遇到 CNAME、同类型重复记录或记录 ID 变化时，程序会停止相关更新。某一地址类型断网时，另一种仍可同步。程序不会删除记录。
-- **IP 未变。** 定时检查最多 6 小时内可跳过 DNS 管理 API。仅在验证成功后更新缓存。
+- **IP 未变。** 每次到期仍会向 Cloudflare 查询 DNS，A 和 AAAA 共用一次查询。仅当记录不符时才写入。**Last auto sync** 显示上次后台同步成功的时间，**DNS verified** 显示每条记录上次验证成功的时间。
 - **IP 检测。** OpenWrt 优先使用唯一的 WAN 公网 IPv4 地址。其他情况通过 HTTPS 访问 [Cloudflare Trace](https://developers.cloudflare.com/fundamentals/reference/cdn-cgi-endpoint/) 诊断端点。如果未能获取有效 IP，该地址类型的 DNS 记录会保持不变。
 
 DDNS 不会打开路由器端口，也不能绕过 CGNAT。使用 VPN 或多条网络线路时，请在确认前核对检测到的 IP。
