@@ -1,0 +1,22 @@
+#!/bin/sh
+# PROVIDE: elgddns
+# REQUIRE: LOGIN NETWORKING
+# KEYWORD: shutdown
+
+. /etc/rc.subr
+
+name=elgddns
+rcvar=elgddns_enable
+load_rc_config "$name"
+: "${elgddns_enable:=NO}"
+: "${elgddns_minutes:=1}"
+: "${elgddns_secret:=/var/run/secrets/elgddns_passphrase}"
+
+pidfile="/var/run/elgddns.pid"
+command="/usr/sbin/daemon"
+command_args="-f -r -R 30 -P ${pidfile} -u elgddns /usr/local/bin/elglabs"
+export ELGDDNS_SERVICE=1
+export ELGDDNS_INTERVAL_MINUTES="$elgddns_minutes"
+export ELGDDNS_PASSPHRASE_FILE="$elgddns_secret"
+export HOME="/var/lib/elgddns"
+run_rc_command "$1"

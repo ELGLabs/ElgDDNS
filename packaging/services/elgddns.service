@@ -1,0 +1,26 @@
+[Unit]
+Description=ElgDDNS Cloudflare Dynamic DNS
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=elgddns
+Group=elgddns
+StateDirectory=elgddns
+StateDirectoryMode=0700
+Environment=HOME=/var/lib/elgddns
+Environment=ELGDDNS_SERVICE=1
+Environment=ELGDDNS_INTERVAL_MINUTES=1
+LoadCredentialEncrypted=elgddns_passphrase:/etc/credstore.encrypted/elgddns_passphrase
+ExecStart=/usr/local/bin/elglabs
+Restart=on-failure
+RestartSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

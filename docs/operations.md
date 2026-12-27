@@ -8,6 +8,8 @@ Mỗi tài khoản hệ điều hành có thư mục riêng `~/.elglabs/elgddns/
 | --- | --- |
 | `vault.bin` | API token, hostname, Zone ID, danh sách ID bản ghi, được mã hóa cùng nhau bằng XChaCha20-Poly1305 |
 | `state.json` | IP, ID và mốc xác minh gần nhất, lưu dạng rõ để làm cache |
+| `schedule.json` | Chế độ, chu kỳ phút, thời điểm tính lịch và kết quả lượt kiểm tra nền gần nhất. Không chứa token |
+| `worker.lock` | Khóa riêng cho tiến trình nền hoặc dịch vụ. File vẫn có thể tồn tại sau khi dừng |
 | `sync.lock` | File khóa đồng bộ. Hệ điều hành nhả khóa khi tiến trình thoát |
 
 Trên Unix, ứng dụng tạo thư mục với quyền `0700` và file với quyền `0600`. Nếu quyền quá rộng, chương trình báo lỗi. Hãy kiểm tra chủ sở hữu và quyền trước khi dùng lại. Không đưa thư mục này vào Git hoặc gửi kèm báo lỗi.
@@ -30,13 +32,24 @@ Nếu không thể mở kho hoặc dùng CLI Lite, hãy dừng lịch và chuy�
 
 ### Lịch cập nhật
 
-| Môi trường | Cách hoạt động | Cách dừng |
+Chạy `./elglabs` trong terminal hoặc nhấn `S` ở màn tổng quan của `./elglabs tui`. Chọn `Y` nếu muốn sửa lịch. Nhập số nguyên từ 1 đến 1440 để đặt số phút giữa hai lần kiểm tra IP. Lần đầu nhấn `Enter` dùng 1 phút, những lần sau giữ chu kỳ hiển thị. Nhập `0` khi có lịch rồi chọn `Y` để tắt. Chọn `N` giữ nguyên. Thoát TUI bằng `Q` không tắt lịch.
+
+| Chế độ | Sau khi đóng terminal | Sau khi đăng xuất hoặc khởi động lại |
 | --- | --- | --- |
-| Linux với systemd | Timer của người dùng, phụ thuộc phiên user manager | `systemctl --user disable --now elgddns.timer` |
-| Linux, OpenWrt, FreeBSD dùng cron | Mục có dấu `# org.elglabs.elgddns` trong crontab của người dùng | Dùng `crontab -e` và chỉ bỏ dòng đó |
-| macOS | LaunchAgent chạy khi đăng nhập và mỗi 300 giây | `launchctl bootout "gui/$(id -u)/org.elglabs.elgddns"` rồi chuyển file `~/Library/LaunchAgents/org.elglabs.elgddns.plist` ra ngoài thư mục LaunchAgents |
-| Windows | Task Scheduler chạy khi tài khoản thiết lập đang đăng nhập | Tắt task `ELGLabs-elgddns` trong Task Scheduler |
-| Phiên đang mở | Kiểm tra mỗi 5 phút cho tới khi đóng ứng dụng | CLI dùng Ctrl+C. TUI dùng `S` hoặc `Q` |
+| [systemd user timer](https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html) | Chạy khi trình quản lý dịch vụ của tài khoản còn hoạt động | Cần phiên người dùng hoặc [linger](https://www.freedesktop.org/software/systemd/man/latest/loginctl.html). Ứng dụng không tự bật linger |
+| cron trên Linux, OpenWrt hoặc BSD | Daemon cron gọi chương trình theo tài khoản cài đặt | Cần cron hoạt động và tài khoản tự mở được kho |
+| [LaunchAgent của macOS](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html) | Tiếp tục khi tài khoản còn đăng nhập | Chạy lại khi đăng nhập, cần Keychain mở được |
+| [Task Scheduler của Windows](https://learn.microsoft.com/en-us/windows/win32/taskschd/principal-logontype) | Tiếp tục khi tài khoản còn đăng nhập | Chờ đăng nhập lại bằng tài khoản đã tạo kho DPAPI |
+| `Background / … min` | Tiến trình riêng giữ khóa trong RAM và tự đọc lại thay đổi cấu hình | Cần khởi động lại tiến trình sau reboot hoặc khi hệ điều hành dọn phiên |
+| [Dịch vụ và container](services.md) | Trình quản lý dịch vụ chịu trách nhiệm chạy | Có thể chạy trước khi đăng nhập nếu đã cấu hình tự khởi động và có nguồn mở kho |
+
+Lịch hệ điều hành gọi `elglabs --scheduled` mỗi phút. Nếu chưa đến hạn, chương trình thoát trước khi mở kho hay kết nối Cloudflare. Ví dụ, đặt 7 phút và kiểm tra lúc 10:58 thì lượt tiếp theo đến hạn lúc 11:05. Lịch có thể trễ khi máy ngủ, mất mạng hoặc bận đồng bộ. Lượt chạy lại không phát lại toàn bộ các lượt đã lỡ. Đồng bộ thủ công bằng `U` không thay đổi chu kỳ.
+
+Khi chỉ dùng mật khẩu, tiến trình riêng nhận khóa qua đường ống một lần rồi giữ trong RAM. Không có mật khẩu hoặc token trong tham số lệnh hay lịch. Sau khi khởi động lại máy Linux sử dụng kernel keyring, mở ứng dụng để nhập lại mật khẩu. Nếu cần tiếp tục sau khi ngắt SSH hoặc khi chưa đăng nhập, dùng [dịch vụ hệ thống](services.md).
+
+**Kiểm tra trạng thái** ở dòng `Timer`. `Off` là chưa bật, `Stopped` là tiến trình đã thoát. `last check failed` cho biết lượt kiểm tra trước bị lỗi. `overdue` cho biết đã trễ hơn chu kỳ cộng 90 giây. Tên bộ lập lịch phản ánh cấu hình đã lưu. Để kiểm tra dịch vụ thực tế, dùng `systemctl --user status elgddns.timer`, `crontab -l`, `launchctl print "gui/$(id -u)/org.elglabs.elgddns"` hoặc xem `ELGLabs-elgddns` trong Task Scheduler.
+
+**Khi nâng cấp từ lịch 5 phút** hãy chạy chương trình ở đúng vị trí cũ và mở phần lịch. Nếu ứng dụng nhận ra lịch cũ, chọn nâng cấp rồi nhập chu kỳ mong muốn. Khi gặp lịch đã sửa hoặc trỏ sang đường dẫn khác, kiểm tra và gỡ mục cũ trước khi tạo lịch mới. Không xóa toàn bộ crontab.
 
 Nếu đã cài hook OpenWrt, chuyển `95-elgddns` ra khỏi `/etc/hotplug.d/iface/` khi cần dừng cả cập nhật theo sự kiện. Dừng lịch hoặc thoát ứng dụng giữ nguyên DNS hiện tại.
 

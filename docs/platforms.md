@@ -1,6 +1,6 @@
 # Chọn bản chạy
 
-Tên binary là `elglabs`, tên gói Cargo là `elgddns`. Bản mặc định có CLI và Ratatui. Bản Lite chỉ có CLI.
+Tên binary là `elglabs`, tên gói Cargo là `elgddns`. Bản mặc định có CLI và Ratatui. Bản Lite chỉ có CLI và vẫn hỗ trợ lịch nền. [Mẫu chạy lúc khởi động máy chủ](services.md) có sẵn cho các trình quản lý dịch vụ thông dụng.
 
 ### Các nền tảng đã thử
 
@@ -38,7 +38,7 @@ Binary nằm trong `target/mipsel-unknown-linux-musl/release/elglabs`. Thay `mip
 1. Cài `libcurl4` và `ca-bundle` từ kho gói đúng firmware. Chỉ chép **binary** sang `/usr/bin/elglabs`. Bản libcurl trong thư mục build chỉ dùng để liên kết.
 2. Chạy `/usr/bin/elglabs` bằng tài khoản sẽ cập nhật DNS. Với router dùng root, giữ binary thuộc quyền root và chỉ cho root ghi.
 3. Nếu có thể mở khóa tự động, dùng cron định kỳ. Kiểm tra dịch vụ cron của router đang chạy. Có thể chép thêm [hook WAN](../packaging/openwrt/95-elgddns) vào `/etc/hotplug.d/iface/95-elgddns` nếu cài bằng root. Hook sử dụng `/root/.elglabs/elgddns/`, lắng nghe `wan` và `wan6`. Nó không thay thế lượt kiểm tra định kỳ.
-4. Nếu router không có kho khóa hoặc kernel keyring, chọn giữ phiên khi ứng dụng hỏi. Đóng SSH có thể chấm dứt phiên. Không ghi mật khẩu vào script khởi động.
+4. Nếu router không thể tự mở kho, hãy chọn tiến trình nền khi ứng dụng hỏi. Tiến trình tách khỏi terminal, nhưng có thể bị dừng khi hệ điều hành dọn phiên SSH. Để chạy từ lúc khởi động, dùng [mẫu procd](services.md#openwrt) với mật khẩu kho được cấp riêng.
 
 ### Docker
 
@@ -53,10 +53,11 @@ docker run --rm -it -v elgddns-data:/home/elg/.elglabs/elgddns elgddns tui
 Bỏ `tui` để dùng CLI. Để chuyển sang chạy nền, hoàn tất thiết lập rồi thoát phiên. Gắn **mật khẩu kho** dưới dạng secret chỉ đọc tại `/run/secrets/elgddns_passphrase`. Giữ nguồn secret tách khỏi volume. Container chạy bằng UID 10001 nên UID này cần có quyền đọc secret. Ví dụ nếu trình quản lý bí mật đã cấp một file trong RAM tại `/run/secrets/elgddns_passphrase` trên máy chủ Linux.
 
 ```sh
-docker run -d --name elgddns --read-only \
+docker run -d --name elgddns --read-only --restart unless-stopped \
+  -e ELGDDNS_INTERVAL_MINUTES=1 \
   -v elgddns-data:/home/elg/.elglabs/elgddns \
   --mount type=bind,src=/run/secrets/elgddns_passphrase,dst=/run/secrets/elgddns_passphrase,readonly \
   elgddns
 ```
 
-Ứng dụng kiểm tra ngay khi chạy rồi ngủ 5 phút giữa các lượt. Dùng `docker stop elgddns` để dừng. Nếu thay cấu hình trong volume, khởi động lại container chạy nền để đọc kho mới. Tránh chạy hai phiên tự động trên cùng volume.
+Ứng dụng kiểm tra ngay khi chạy và theo chu kỳ 1–1440 phút, mặc định 1 phút. Để đổi chu kỳ, tạo lại container với giá trị mới và giữ nguyên volume. Dùng `docker stop elgddns` để dừng. Khi thay cấu hình trong volume, dịch vụ đọc lại kho ở lượt kế tiếp. Tránh chạy hai phiên tự động trên cùng volume.

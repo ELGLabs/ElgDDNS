@@ -1,0 +1,15 @@
+#!/sbin/openrc-run
+description="ElgDDNS Cloudflare Dynamic DNS"
+command="/usr/local/bin/elglabs"
+command_user="elgddns:elgddns"
+supervisor="supervise-daemon"
+respawn_delay=30
+export HOME="/var/lib/elgddns"
+export ELGDDNS_SERVICE=1
+export ELGDDNS_INTERVAL_MINUTES="${elgddns_minutes:-1}"
+export ELGDDNS_PASSPHRASE_FILE="${elgddns_secret:-/run/secrets/elgddns_passphrase}"
+
+depend() {
+    need net
+    after firewall
+}

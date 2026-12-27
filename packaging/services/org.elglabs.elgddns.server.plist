@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key><string>org.elglabs.elgddns.server</string>
+    <key>UserName</key><string>elgddns</string>
+    <key>ProgramArguments</key>
+    <array><string>/usr/local/bin/elglabs</string></array>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>HOME</key><string>/var/lib/elgddns</string>
+        <key>ELGDDNS_SERVICE</key><string>1</string>
+        <key>ELGDDNS_INTERVAL_MINUTES</key><string>1</string>
+        <key>ELGDDNS_PASSPHRASE_FILE</key><string>/var/run/secrets/elgddns_passphrase</string>
+    </dict>
+    <key>RunAtLoad</key><true/>
+    <key>KeepAlive</key><true/>
+    <key>ThrottleInterval</key><integer>30</integer>
+</dict>
+</plist>
