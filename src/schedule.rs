@@ -1,7 +1,17 @@
-//! Only install a timer on an explicit request inside setup or the dashboard.
-//! Timer payloads contain the executable path and no arguments or credentials.
-use crate::app::{Session, Wizard};
-use elgddns::http::Result;
+//! User-approved background checks. Only the scheduler invokes --scheduled.
+#[cfg(unix)]
+mod files;
+mod plan;
+pub(crate) mod worker;
+
+use crate::app::{Session, Wizard, now};
+use elgddns::{
+    http::Result,
+    storage::{Guard, Storage},
+    sync::Outcome,
+};
+use plan::{Minutes, Mode, Plan};
+#[cfg(unix)]
 use std::process::{Command, Stdio};
 
 #[cfg(target_os = "macos")]
@@ -17,6 +27,9 @@ mod native;
 const FAILED: &str = "Scheduler unavailable. DNS settings are saved. Run elglabs manually.";
 const BAD_PATH: &str = "Move elglabs to a permanent path without special characters first.";
 
+const CONFLICT: &str = "A different or edited job already exists. It was left untouched.";
+
+#[cfg(unix)]
 fn command(program: &str, args: &[&str]) -> Result<()> {
     let status = Command::new(program)
         .args(args)
@@ -31,127 +44,244 @@ fn command(program: &str, args: &[&str]) -> Result<()> {
     Ok(())
 }
 
-pub const INTERVAL: std::time::Duration = std::time::Duration::from_secs(300);
+pub const PROMPT: &str = "Interval in minutes";
+const CHANGED: &str = "Schedule changed. Reopen the timer settings.";
+const UNCHANGED: &str = "Schedule unchanged.";
 
-pub enum Timer {
-    System,
-    Session,
-    Off,
+pub fn status(store: &Storage) -> Result<String> {
+    if crate::container::active() || crate::container::service() {
+        return Ok(format!(
+            "Service / {} min when started headless",
+            service_interval()?
+        ));
+    }
+    let plan = Plan::load(store)?;
+    if plan.mode == Mode::Off && store.worker_lease()?.is_none() {
+        return Ok("Separate service running or worker stopping".into());
+    }
+    plan.status(store)
 }
 
-impl Timer {
-    pub fn message(&self) -> &'static str {
-        match self {
-            Self::System => "Scheduled every 5 minutes.",
-            Self::Session => "Checking every 5 min until exit.",
-            Self::Off => "Schedule unchanged.",
+pub fn check_service(store: &Storage) -> Result<()> {
+    let _guard = store.lock()?;
+    if Plan::load(store)?.mode != Mode::Off {
+        return Err("Stop the existing timer before starting a managed service.");
+    }
+    Ok(())
+}
+
+pub fn service_interval() -> Result<Minutes> {
+    match std::env::var("ELGDDNS_INTERVAL_MINUTES") {
+        Ok(s) => Minutes::parse(&s),
+        Err(std::env::VarError::NotPresent) => Ok(Minutes::DEFAULT),
+        Err(_) => Err(plan::INVALID),
+    }
+}
+
+fn record(
+    mut plan: Plan,
+    lock: &Guard<'_>,
+    started: u64,
+    result: &Result<Vec<Outcome>>,
+) -> Result<()> {
+    plan.last_attempt = Some(started);
+    plan.success = Some(
+        result
+            .as_ref()
+            .is_ok_and(|items| !items.is_empty() && items.iter().all(|x| x.result.is_ok())),
+    );
+    plan.save(lock)
+}
+
+/// Called once a minute by the OS. Do not touch the vault or network between
+/// scheduled attempts. Acquire the same lock as manual updates and recheck.
+pub fn scheduled(store: &Storage) -> Result<()> {
+    let due = |p: Plan| p.mode.native() && p.due(now());
+    if !due(Plan::load(store)?) {
+        return Ok(());
+    }
+    let lock = store.lock()?;
+    let plan = Plan::load(store)?;
+    if !due(plan) {
+        return Ok(());
+    }
+    let started = now();
+    let result = crate::cli::unattended(store).and_then(|mut s| s.sync_locked(store, &lock, false));
+    record(plan, &lock, started, &result)?;
+    if result?.iter().any(|outcome| outcome.result.is_err()) {
+        return Err("One or more background checks failed.");
+    }
+    Ok(())
+}
+
+fn validate_current(store: &Storage, previous: Plan, session: &Session) -> Result<()> {
+    let current = Plan::load(store)?;
+    if current.mode != previous.mode
+        || current.minutes != previous.minutes
+        || (current.mode != Mode::Worker && store.worker_lease()?.is_none())
+        || session.changed(store)?
+    {
+        return Err(CHANGED);
+    }
+    Ok(())
+}
+
+fn ask_minutes(ui: &mut impl Wizard, plan: Plan) -> Result<Option<Minutes>> {
+    let mut hint = format!("1-1440 min. Enter keeps {} min.", plan.minutes);
+    if plan.mode != Mode::Off {
+        hint.push_str(" Type 0 to stop.");
+    }
+    loop {
+        let input = ui.ask(PROMPT, &hint, false)?;
+        match input.trim() {
+            "" => return Ok(Some(plan.minutes)),
+            "0" if plan.mode != Mode::Off => return Ok(None),
+            s => match Minutes::parse(s) {
+                Ok(minutes) => return Ok(Some(minutes)),
+                Err(_) => {
+                    hint = format!(
+                        "Invalid. 1-1440 min. Enter keeps {} min.{}",
+                        plan.minutes,
+                        if plan.mode != Mode::Off {
+                            " 0 stops."
+                        } else {
+                            ""
+                        }
+                    )
+                }
+            },
         }
     }
 }
 
-pub fn offer(ui: &mut impl Wizard, session: &Session) -> Result<Timer> {
-    offer_for(ui, session.unattended, session.protection())
-}
-
-fn offer_for(ui: &mut impl Wizard, unattended: bool, protection: &str) -> Result<Timer> {
-    if !unattended {
-        let keep_open = ui.confirm(
-            "Keep syncing in this window?",
-            &[
-                "No persistent key store. Keep this session open for updates every 5 minutes."
-                    .into(),
-                "Exit to stop. Your next session will need the vault passphrase.".into(),
-            ],
-        )?;
-        return Ok(if keep_open {
-            Timer::Session
+pub fn offer(store: &Storage, ui: &mut impl Wizard, session: &Session) -> Result<String> {
+    if crate::container::active() || crate::container::service() {
+        return Ok("Set ELGDDNS_INTERVAL_MINUTES in your service or container settings.".into());
+    }
+    let previous = Plan::load(store)?;
+    let running = store.worker_lease()?.is_none();
+    if running && previous.mode != Mode::Worker {
+        return Err("Another worker is running or stopping. Try again shortly.");
+    }
+    let path = std::env::current_exe().map_err(|_| BAD_PATH)?;
+    let exe = path
+        .to_str()
+        .filter(|s| !s.chars().any(char::is_control))
+        .ok_or(BAD_PATH)?;
+    let (mut mode, legacy) = if previous.mode.native() {
+        (previous.mode, false)
+    } else if session.unattended && !running {
+        native::select(exe)?
+    } else {
+        (Mode::Worker, false)
+    };
+    let mut detail = vec![format!(
+        "Current: {}",
+        if legacy {
+            "old 5 min schedule".into()
         } else {
-            Timer::Off
+            status(store)?
+        }
+    )];
+    if mode.native() {
+        detail.push(format!("Use {}. Keep the binary in place.", mode.label()));
+        if session.protection() == "Passphrase" {
+            detail.push("Unlock again after reboot or kernel key expiry.".into());
+        }
+    } else {
+        detail.push("Separate worker. Vault stays unlocked in memory.".into());
+        detail.push("Restart after reboot or logout.".into());
+    }
+    if !ui.confirm(
+        if legacy {
+            "Upgrade the 5 min schedule?"
+        } else if previous.mode == Mode::Off {
+            "Enable background updates?"
+        } else {
+            "Change or stop background updates?"
+        },
+        &detail,
+    )? {
+        return Ok(UNCHANGED.into());
+    }
+    let choice = if legacy {
+        Plan {
+            mode,
+            minutes: Minutes::try_from(5)?,
+            ..previous
+        }
+    } else {
+        previous
+    };
+    let Some(minutes) = ask_minutes(ui, choice)? else {
+        if !ui.confirm(
+            "Stop background updates?",
+            &["Existing DNS records will stay in place.".into()],
+        )? {
+            return Ok(UNCHANGED.into());
+        }
+        let lock = store.lock()?;
+        validate_current(store, previous, session)?;
+        if mode.native() {
+            ui.working("Removing the schedule...", || {
+                native::configure(mode, exe, false)
+            })?;
+        }
+        Plan {
+            mode: Mode::Off,
+            minutes: choice.minutes,
+            ..Plan::default()
+        }
+        .save(&lock)?;
+        if mode == Mode::Worker {
+            worker::wait_for_stop(store)?;
+        }
+        return Ok("Background checks stopped.".into());
+    };
+    if mode.native() && !session.unattended {
+        return Err("Cannot unlock unattended. Stop this schedule first to use a worker.");
+    }
+    let mut lock = store.lock()?;
+    validate_current(store, previous, session)?;
+    if mode.native() {
+        let result = ui.working("Setting up background updates...", || {
+            native::configure(mode, exe, true)
         });
-    }
-    let exe = std::env::current_exe().map_err(|_| BAD_PATH)?;
-    let exe = exe.to_str().ok_or(BAD_PATH)?;
-    if exe.chars().any(char::is_control) {
-        return Err(BAD_PATH);
-    }
-    let mut detail = vec![
-        format!("Run with {} every 5 minutes.", native::name()),
-        format!("Keep this file in place: {exe}"),
-    ];
-    if protection == "Passphrase" {
-        detail.push("Unlock again after a reboot or kernel key expiry.".into());
-    }
-    if !ui.confirm("Enable automatic updates?", &detail)? {
-        return Ok(Timer::Off);
-    }
-    native::install(exe)?;
-    Ok(Timer::System)
-}
-
-#[cfg(any(unix, test))]
-fn install_file(path: &std::path::Path, content: &str) -> Result<bool> {
-    use std::{fs, io::Write};
-    let dir = path.parent().ok_or(BAD_PATH)?;
-    fs::create_dir_all(dir).map_err(|_| FAILED)?;
-    if path.symlink_metadata().is_ok() {
-        if path.is_symlink()
-            || !path.is_file()
-            || fs::read(path).map_err(|_| FAILED)? != content.as_bytes()
-        {
-            return Err("A different schedule file already exists. It was left untouched.");
-        }
-        return Ok(false);
-    }
-    let mut file = tempfile::NamedTempFile::new_in(dir).map_err(|_| FAILED)?;
-    file.write_all(content.as_bytes()).map_err(|_| FAILED)?;
-    file.as_file().sync_all().map_err(|_| FAILED)?;
-    file.persist_noclobber(path).map_err(|_| FAILED)?;
-    Ok(true)
-}
-
-#[cfg(test)]
-#[test]
-fn only_reuses_own_identical_schedule_files() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("schedule");
-    assert!(install_file(&path, "job").unwrap());
-    assert!(!install_file(&path, "job").unwrap());
-    assert!(install_file(&path, "different").is_err());
-    assert_eq!(std::fs::read_to_string(path).unwrap(), "job");
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use zeroize::Zeroizing;
-
-    struct Answer(bool);
-
-    impl Wizard for Answer {
-        fn ask(&mut self, _: &'static str, _: &str, _: bool) -> Result<Zeroizing<String>> {
-            panic!("a timer must never ask for a secret");
-        }
-        fn confirm(&mut self, _: &str, _: &[String]) -> Result<bool> {
-            Ok(self.0)
-        }
-        fn progress(&mut self, _: &str) -> Result<()> {
-            Ok(())
+        if let Err(error) = result {
+            if error == CONFLICT || previous.mode.native() || legacy {
+                return Err(error);
+            }
+            drop(lock);
+            if !ui.confirm(
+                "Run a separate worker instead?",
+                &[
+                    error.into(),
+                    "Vault stays unlocked in memory until stop, logout or reboot.".into(),
+                ],
+            )? {
+                return Ok(UNCHANGED.into());
+            }
+            lock = store.lock()?;
+            validate_current(store, previous, session)?;
+            mode = Mode::Worker;
         }
     }
-
-    #[test]
-    fn password_only_timers_stay_in_the_current_process() {
-        assert!(matches!(
-            offer_for(&mut Answer(true), false, "Passphrase"),
-            Ok(Timer::Session)
-        ));
-        assert!(matches!(
-            offer_for(&mut Answer(false), false, "Passphrase"),
-            Ok(Timer::Off)
-        ));
-        assert!(matches!(
-            offer_for(&mut Answer(false), true, "Passphrase"),
-            Ok(Timer::Off)
-        ));
+    let plan = Plan {
+        mode,
+        minutes,
+        last_attempt: Some(now()),
+        success: None,
+    };
+    plan.save(&lock)?;
+    if mode == Mode::Worker
+        && store.worker_lease()?.is_some()
+        && let Err(error) = worker::start(session)
+    {
+        previous.save(&lock)?;
+        return Err(error);
     }
+    Ok(format!(
+        "{} / {minutes} min. You can close the terminal.",
+        mode.label()
+    ))
 }

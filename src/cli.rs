@@ -7,13 +7,15 @@ use elgddns::{http::Result, storage::Storage};
 use std::io::{self, IsTerminal, Write};
 use zeroize::Zeroizing;
 
-struct Console;
+struct Console {
+    interactive: bool,
+}
 
 const TERMINAL: &str = "Run elglabs in an interactive terminal to set up or unlock the vault.";
 
 impl Wizard for Console {
     fn ask(&mut self, label: &'static str, hint: &str, secret: bool) -> Result<Zeroizing<String>> {
-        if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
+        if !self.interactive {
             return Err(TERMINAL);
         }
         println!("{hint}");
@@ -30,7 +32,7 @@ impl Wizard for Console {
     }
 
     fn unlock(&mut self) -> Result<Zeroizing<String>> {
-        if crate::container::active() && !io::stdin().is_terminal() {
+        if !self.interactive && (crate::container::active() || crate::container::service()) {
             crate::container::unlock()
         } else {
             self.ask(
@@ -74,31 +76,57 @@ fn sync_once(session: &mut Session, storage: &Storage) -> Result<()> {
     Ok(())
 }
 
+pub(crate) fn unattended(store: &Storage) -> Result<Session> {
+    Session::open(store, &mut Console { interactive: false })?
+        .ok_or("Set up the profile with elglabs first.")
+}
+
+fn service(store: &Storage) -> Result<()> {
+    let minutes = crate::schedule::service_interval()?;
+    let _worker = store
+        .worker_lease()?
+        .ok_or("A worker already owns this profile.")?;
+    crate::schedule::check_service(store)?;
+    let mut session = unattended(store)?;
+    loop {
+        let start = std::time::Instant::now();
+        if session.changed(store)? {
+            session = unattended(store)?;
+        }
+        if let Err(error) = sync_once(&mut session, store) {
+            eprintln!("{error}");
+        }
+        std::thread::sleep(
+            minutes
+                .duration()
+                .saturating_sub(start.elapsed())
+                .max(std::time::Duration::from_secs(1)),
+        );
+    }
+}
+
 pub fn run(storage: &Storage) -> Result<()> {
-    use crate::schedule::{self, Timer};
-    let mut ui = Console;
-    let headless = crate::container::active() && !io::stdin().is_terminal();
-    let mut session = match Session::open(storage, &mut ui)? {
+    use crate::schedule;
+    let interactive = io::stdin().is_terminal() && io::stdout().is_terminal();
+    let mut ui = Console { interactive };
+    if !interactive && (crate::container::active() || crate::container::service()) {
+        return service(storage);
+    }
+    let mut sync_error = None;
+    let session = match Session::open(storage, &mut ui)? {
         Some(mut saved) => {
-            if headless {
-                loop {
-                    if let Err(error) = sync_once(&mut saved, storage) {
-                        eprintln!("{error}");
-                    }
-                    std::thread::sleep(schedule::INTERVAL);
-                }
+            let result = sync_once(&mut saved, storage);
+            if !interactive {
+                return result;
             }
-            sync_once(&mut saved, storage)?;
-            if saved.unattended {
-                return Ok(());
+            if let Err(error) = result {
+                sync_error = Some(error);
             }
             saved
         }
         None => {
-            if headless {
-                return Err(
-                    "Run this image with -it and a persistent data volume to complete setup first.",
-                );
+            if !interactive {
+                return Err(TERMINAL);
             }
             let Some(new) = Session::setup(storage, &mut ui, None)? else {
                 println!("Cancelled. DNS and settings were left unchanged.");
@@ -112,18 +140,8 @@ pub fn run(storage: &Storage) -> Result<()> {
             new
         }
     };
-    let timer = schedule::offer(&mut ui, &session)?;
-    println!("{}", timer.message());
-    if matches!(timer, Timer::Session) {
-        println!("Press Ctrl+C to stop.");
-        loop {
-            std::thread::sleep(schedule::INTERVAL);
-            if let Err(error) = sync_once(&mut session, storage) {
-                eprintln!("{error}");
-            }
-        }
-    }
-    Ok(())
+    println!("{}", schedule::offer(storage, &mut ui, &session)?);
+    sync_error.map_or(Ok(()), Err)
 }
 
 fn hidden(label: &str) -> io::Result<Zeroizing<String>> {

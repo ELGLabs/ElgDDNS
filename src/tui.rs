@@ -4,7 +4,7 @@ mod pointer;
 mod view;
 
 use crate::app::{Session, Wizard, now};
-use crate::schedule::{self, Timer};
+use crate::schedule;
 use crossterm::{
     cursor::Show,
     event::{
@@ -210,7 +210,11 @@ impl Wizard for Screen {
             };
             let fits = self.present(
                 Page {
-                    section: "CONNECT",
+                    section: if label == schedule::PROMPT {
+                        "TIMER"
+                    } else {
+                        "CONNECT"
+                    },
                     title: label,
                     lines: &[hint.into()],
                     field: Some(field),
@@ -220,7 +224,9 @@ impl Wizard for Screen {
             )?;
             match self.input(None)? {
                 Wake::Input(Event::Key(key)) => match key.code {
-                    KeyCode::Enter if fits && !value.is_empty() => return Ok(value),
+                    KeyCode::Enter if fits && (!value.is_empty() || label == schedule::PROMPT) => {
+                        return Ok(value);
+                    }
                     KeyCode::Backspace => {
                         value.pop();
                     }
@@ -329,17 +335,11 @@ fn dashboard(
     mut session: Session,
     first: bool,
 ) -> Result<()> {
-    let mut deadline: Option<Instant> = None;
     let mut message = String::new();
     let mut alert = false;
     if first {
-        match crate::schedule::offer(screen, &session) {
-            Ok(timer) => {
-                if matches!(timer, Timer::Session) {
-                    deadline = Some(Instant::now() + schedule::INTERVAL);
-                }
-                message = timer.message().into();
-            }
+        match schedule::offer(store, screen, &session) {
+            Ok(note) => message = note,
             Err(CANCEL) => {}
             Err(error) => {
                 alert = true;
@@ -347,6 +347,8 @@ fn dashboard(
             }
         }
     }
+    let mut timer = schedule::status(store).unwrap_or_else(String::from);
+    let mut refresh = Instant::now() + Duration::from_secs(5);
     loop {
         let mut lines = Vec::with_capacity(10);
         lines.push(session.profile.hostname.clone());
@@ -367,11 +369,7 @@ fn dashboard(
             }
         }
         lines.push(format!("Vault  {}", session.protection()));
-        if deadline.is_some() {
-            lines.push("Timer  Every 5 min in this window".into());
-        } else if !session.unattended {
-            lines.push("Timer  Press S for automatic updates".into());
-        }
+        lines.push(format!("Timer  {timer}"));
         screen.present(
             Page {
                 section: "OVERVIEW",
@@ -382,9 +380,16 @@ fn dashboard(
             },
             false,
         )?;
-        let (code, due) = match screen.input(deadline)? {
-            Wake::Sync => (KeyCode::Char('u'), true),
-            Wake::Input(Event::Key(key)) => (key.code, false),
+        let code = match screen.input(Some(refresh))? {
+            Wake::Sync => {
+                refresh = Instant::now() + Duration::from_secs(5);
+                timer = schedule::status(store).unwrap_or_else(String::from);
+                if let Ok(state) = crate::app::read_cache(store) {
+                    session.state = state;
+                }
+                continue;
+            }
+            Wake::Input(Event::Key(key)) => key.code,
             _ => continue,
         };
         screen.visual.top();
@@ -397,17 +402,10 @@ fn dashboard(
                     Depth::Mono
                 }
             }
-            KeyCode::Char('s' | 'S') if deadline.is_some() => {
-                deadline = None;
-                message = "Automatic updates stopped.".into();
-                alert = false;
-            }
-            KeyCode::Char('s' | 'S') => match crate::schedule::offer(screen, &session) {
-                Ok(timer) => {
-                    if matches!(timer, Timer::Session) {
-                        deadline = Some(Instant::now() + schedule::INTERVAL);
-                    }
-                    message = timer.message().into();
+            KeyCode::Char('s' | 'S') => match schedule::offer(store, screen, &session) {
+                Ok(note) => {
+                    timer = schedule::status(store).unwrap_or_else(String::from);
+                    message = note;
                     alert = false;
                 }
                 Err(CANCEL) => {}
@@ -417,10 +415,7 @@ fn dashboard(
                 }
             },
             KeyCode::Char('u' | 'U') => {
-                if deadline.is_some() {
-                    deadline = Some(Instant::now() + schedule::INTERVAL);
-                }
-                match screen.working("Checking Cloudflare...", || session.sync(store, !due)) {
+                match screen.working("Checking Cloudflare...", || session.sync(store, true)) {
                     Ok(results) => {
                         alert = results.iter().any(|outcome| outcome.result.is_err());
                         message = results

@@ -13,6 +13,12 @@ fn main() -> ExitCode {
     let tui = match (args.next(), args.next()) {
         (None, None) => false,
         (Some(arg), None) if arg == "tui" => true,
+        (Some(arg), None) if arg == "--scheduled" => {
+            return finish(Storage::home().and_then(|s| schedule::scheduled(&s)));
+        }
+        (Some(arg), None) if arg == "--worker" => {
+            return finish(Storage::home().and_then(|s| schedule::worker::run(&s)));
+        }
         _ => {
             eprintln!("Usage: elglabs [tui]");
             return ExitCode::from(2);
@@ -30,6 +36,10 @@ fn main() -> ExitCode {
     } else {
         Storage::home().and_then(|storage| cli::run(&storage))
     };
+    finish(result)
+}
+
+fn finish(result: elgddns::http::Result<()>) -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {

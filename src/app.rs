@@ -36,7 +36,7 @@ pub trait Wizard {
 }
 
 pub struct Session {
-    key: Arc<Key>,
+    pub(crate) key: Arc<Key>,
     token: Token,
     stored: Vec<u8>,
     pub profile: Profile,
@@ -51,7 +51,7 @@ pub fn now() -> u64 {
         .as_secs()
 }
 
-fn read_cache(storage: &Storage) -> Result<State> {
+pub(crate) fn read_cache(storage: &Storage) -> Result<State> {
     Ok(storage
         .read(Item::State)?
         .and_then(|s| serde_json::from_slice(&s).ok())
@@ -65,6 +65,7 @@ fn save_cache(lock: &Guard<'_>, state: &State) -> Result<()> {
 
 fn create_key(ui: &mut impl Wizard) -> Result<Key> {
     if !crate::container::active()
+        && !crate::container::service()
         && let Some(key) = Key::native()?
     {
         return Ok(key);
@@ -91,7 +92,8 @@ impl Session {
             return Ok(None);
         };
         let (key, token, profile) = Key::open(&stored, || ui.unlock())?;
-        let unattended = !crate::container::active() && key.cache_for_boot();
+        let unattended =
+            !crate::container::active() && !crate::container::service() && key.cache_for_boot();
         let state = read_cache(storage)?;
         Ok(Some(Self {
             key: Arc::new(key),
@@ -156,7 +158,8 @@ impl Session {
         lock.save(Item::Vault, &stored)
             .map_err(|_| "DNS applied, but saving the vault failed. Check your storage.")?;
         save_cache(&lock, &state)?;
-        let unattended = !crate::container::active() && key.cache_for_boot();
+        let unattended =
+            !crate::container::active() && !crate::container::service() && key.cache_for_boot();
         Ok(Some(Self {
             key,
             token,
@@ -169,7 +172,36 @@ impl Session {
 
     pub fn sync(&mut self, storage: &Storage, force: bool) -> Result<Vec<Outcome>> {
         let lock = storage.lock()?;
-        if storage.read(Item::Vault)?.as_deref() != Some(self.stored.as_slice()) {
+        self.sync_locked(storage, &lock, force)
+    }
+
+    pub fn worker(storage: &Storage, previous: Option<&Session>) -> Result<Self> {
+        let stored = storage.read(Item::Vault)?.ok_or("No saved profile.")?;
+        let (key, token, profile) = match previous {
+            Some(session) => session.key.reopen(&stored)?,
+            None => Key::open_for_worker(&stored, std::io::stdin().lock())?,
+        };
+        Ok(Self {
+            key: Arc::new(key),
+            token,
+            stored,
+            profile,
+            state: State::default(),
+            unattended: false,
+        })
+    }
+
+    pub fn changed(&self, storage: &Storage) -> Result<bool> {
+        Ok(storage.read(Item::Vault)?.as_deref() != Some(self.stored.as_slice()))
+    }
+
+    pub fn sync_locked(
+        &mut self,
+        storage: &Storage,
+        lock: &Guard<'_>,
+        force: bool,
+    ) -> Result<Vec<Outcome>> {
+        if self.changed(storage)? {
             return Err("Settings changed. Reopen elglabs.");
         }
         self.state = read_cache(storage)?;
@@ -185,7 +217,7 @@ impl Session {
             .iter()
             .any(|o| matches!(o.result, Ok((_, Status::Updated | Status::Verified))))
         {
-            save_cache(&lock, &self.state)?;
+            save_cache(lock, &self.state)?;
         }
         Ok(results)
     }
