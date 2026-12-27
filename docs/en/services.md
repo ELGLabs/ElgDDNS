@@ -6,12 +6,12 @@
 
 ## Prepare the profile
 
-1. Choose **one** scheduler per profile. Stop the old schedule with `S` → `Enter` → `Y` → `0` → `Enter` → `Y` before switching to a service. Lite users can also change the schedule with `./elglabs`. Check for any manually installed jobs and remove the old ones.
-2. Install the correct executable in a fixed location. The Unix examples use an administrator-owned `/usr/local/bin/elglabs`, except for OpenWrt, which uses `/usr/bin/elglabs`. The service account needs permission to execute the program and write to its own data directory.
+1. Choose **one** scheduler per profile. Stop the old schedule with `S` → `Enter` → `Y` → `0` → `Enter` → `Y` before switching to a service. Lite users can also change the schedule with `./elgddns`. Check for any manually installed jobs and remove the old ones.
+2. Install the correct executable in a fixed location. The Unix examples use an administrator-owned `/usr/local/bin/elgddns`, except for OpenWrt, which uses `/usr/bin/elgddns`. The service account needs permission to execute the program and write to its own data directory.
 3. On Linux (except OpenWrt), BSD and macOS, the examples use a dedicated `elgddns` account with home directory `/var/lib/elgddns`. Create the account and a group with the same name using the tools for your OS. Make the service account the owner of the home directory and set its mode to `0700`. Initialize the vault **once** in an interactive terminal. On systems with `sudo`, run this command.
 
 ```sh
-sudo -u elgddns env HOME=/var/lib/elgddns ELGDDNS_SERVICE=1 /usr/local/bin/elglabs
+sudo -u elgddns env HOME=/var/lib/elgddns ELGDDNS_SERVICE=1 /usr/local/bin/elgddns
 ```
 
 This creates a passphrase vault independent of a graphical login session. Its data directory is `/var/lib/elgddns/.elglabs/elgddns/`. If an existing Keychain vault requires login, create a separate service profile. Keep the original vault in its original account.
@@ -54,7 +54,7 @@ The [OpenRC script](../../packaging/services/elgddns.openrc) uses `supervise-dae
 
 ## OpenWrt
 
-The [procd script](../../packaging/services/elgddns.procd) uses `HOME=/root`. Initialize the vault with `HOME=/root ELGDDNS_SERVICE=1 /usr/bin/elglabs`. Provide the passphrase at `/var/run/secrets/elgddns_passphrase` on each boot. Copy the script to `/etc/init.d/elgddns` with mode `0755`. Adjust the number of minutes on the `procd_set_param env` line. Run `/etc/init.d/elgddns enable` and `/etc/init.d/elgddns start`. To stop and disable it, run `/etc/init.d/elgddns stop` and `/etc/init.d/elgddns disable`.
+The [procd script](../../packaging/services/elgddns.procd) uses `HOME=/root`. Initialize the vault with `HOME=/root ELGDDNS_SERVICE=1 /usr/bin/elgddns`. Provide the passphrase at `/var/run/secrets/elgddns_passphrase` on each boot. Copy the script to `/etc/init.d/elgddns` with mode `0755`. Adjust the number of minutes on the `procd_set_param env` line. Run `/etc/init.d/elgddns enable` and `/etc/init.d/elgddns start`. To stop and disable it, run `/etc/init.d/elgddns stop` and `/etc/init.d/elgddns disable`.
 
 ## FreeBSD
 
@@ -66,7 +66,7 @@ Use the in-app schedule for a signed-in user. For operation before login, use th
 
 ## Windows and Windows Server
 
-Run `elglabs.exe` in a terminal under the Windows account that will run the task. Keep the **Windows DPAPI** vault and choose `N` when prompted to enable the in-app schedule. Put [elgddns.cmd](../../packaging/services/elgddns.cmd) beside the executable in a permanent directory writable only by administrators.
+Run `elgddns.exe` in a terminal under the Windows account that will run the task. Keep the **Windows DPAPI** vault and choose `N` when prompted to enable the in-app schedule. Put [elgddns.cmd](../../packaging/services/elgddns.cmd) beside the executable in a permanent directory writable only by administrators.
 
 In Task Scheduler, create a task named `ElgDDNS Server`. Select the account that created the vault, choose **Run whether user is logged on or not** and add the **At startup** trigger. If you installed in `C:\Program Files\ElgDDNS`, use `C:\Windows\System32\cmd.exe` with the arguments `/d /c ""C:\Program Files\ElgDDNS\elgddns.cmd""`. Configure retries on failure and choose **Do not start a new instance**. Remove the [default 72-hour runtime limit](https://learn.microsoft.com/en-us/windows/win32/taskschd/tasksettings-executiontimelimit). On laptops, check the battery settings too.
 

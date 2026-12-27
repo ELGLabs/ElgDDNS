@@ -4,12 +4,12 @@
 
 ### Chuẩn bị
 
-1. Chọn **một** trình quản lý cho mỗi cấu hình. Tắt lịch cũ bằng `S` → `Enter` → `Y` → `0` → `Enter` → `Y` trước khi chuyển sang dịch vụ. Bản Lite cũng cho đổi lịch qua `./elglabs`. Kiểm tra và gỡ các lịch thủ công cũ nếu có.
-2. Đặt binary đúng kiến trúc ở vị trí cố định. Các mẫu Unix dùng `/usr/local/bin/elglabs` thuộc quyền quản trị, trừ OpenWrt dùng `/usr/bin/elglabs`. Tài khoản chạy dịch vụ cần quyền thực thi và ghi vào thư mục dữ liệu của chính nó.
+1. Chọn **một** trình quản lý cho mỗi cấu hình. Tắt lịch cũ bằng `S` → `Enter` → `Y` → `0` → `Enter` → `Y` trước khi chuyển sang dịch vụ. Bản Lite cũng cho đổi lịch qua `./elgddns`. Kiểm tra và gỡ các lịch thủ công cũ nếu có.
+2. Đặt binary đúng kiến trúc ở vị trí cố định. Các mẫu Unix dùng `/usr/local/bin/elgddns` thuộc quyền quản trị, trừ OpenWrt dùng `/usr/bin/elgddns`. Tài khoản chạy dịch vụ cần quyền thực thi và ghi vào thư mục dữ liệu của chính nó.
 3. Trên Linux (trừ OpenWrt), BSD và macOS, các mẫu dùng tài khoản riêng `elgddns` có thư mục nhà `/var/lib/elgddns`. Tạo tài khoản và nhóm cùng tên theo cách của hệ điều hành. Tạo thư mục nhà thuộc tài khoản này với quyền `0700`. Khởi tạo kho **một lần** trong terminal, ví dụ trên máy có `sudo`.
 
 ```sh
-sudo -u elgddns env HOME=/var/lib/elgddns ELGDDNS_SERVICE=1 /usr/local/bin/elglabs
+sudo -u elgddns env HOME=/var/lib/elgddns ELGDDNS_SERVICE=1 /usr/local/bin/elgddns
 ```
 
 Lệnh trên dùng mật khẩu kho để dịch vụ không phụ thuộc phiên đồ họa. Thư mục cấu hình là `/var/lib/elgddns/.elglabs/elgddns/`. Nếu tài khoản đã có kho Keychain và cần chạy trước đăng nhập, tạo hồ sơ dịch vụ riêng thay vì chép kho sang tài khoản khác.
@@ -52,7 +52,7 @@ Nếu systemd chưa hỗ trợ thông tin xác thực mã hóa, thay dòng `Load
 
 ### OpenWrt
 
-[Mẫu procd](../packaging/services/elgddns.procd) dùng `HOME=/root`. Khởi tạo bằng `HOME=/root ELGDDNS_SERVICE=1 /usr/bin/elglabs`. Cấp mật khẩu tại `/var/run/secrets/elgddns_passphrase` mỗi lần khởi động. Chép mẫu thành `/etc/init.d/elgddns` với quyền `0755`. Sửa số phút trong dòng `procd_set_param env`. Dùng `/etc/init.d/elgddns enable` và `/etc/init.d/elgddns start`. Dừng bằng `/etc/init.d/elgddns stop` và `/etc/init.d/elgddns disable`.
+[Mẫu procd](../packaging/services/elgddns.procd) dùng `HOME=/root`. Khởi tạo bằng `HOME=/root ELGDDNS_SERVICE=1 /usr/bin/elgddns`. Cấp mật khẩu tại `/var/run/secrets/elgddns_passphrase` mỗi lần khởi động. Chép mẫu thành `/etc/init.d/elgddns` với quyền `0755`. Sửa số phút trong dòng `procd_set_param env`. Dùng `/etc/init.d/elgddns enable` và `/etc/init.d/elgddns start`. Dừng bằng `/etc/init.d/elgddns stop` và `/etc/init.d/elgddns disable`.
 
 ### FreeBSD
 
@@ -64,7 +64,7 @@ Nếu systemd chưa hỗ trợ thông tin xác thực mã hóa, thay dòng `Load
 
 ### Windows và Windows Server
 
-Chạy `elglabs.exe` trong terminal bằng tài khoản Windows sẽ chạy tác vụ. Giữ kho **Windows DPAPI** và chọn `N` khi được hỏi bật lịch trong ứng dụng. Đặt [elgddns.cmd](../packaging/services/elgddns.cmd) bên cạnh binary trong thư mục cố định mà chỉ quản trị viên được sửa.
+Chạy `elgddns.exe` trong terminal bằng tài khoản Windows sẽ chạy tác vụ. Giữ kho **Windows DPAPI** và chọn `N` khi được hỏi bật lịch trong ứng dụng. Đặt [elgddns.cmd](../packaging/services/elgddns.cmd) bên cạnh binary trong thư mục cố định mà chỉ quản trị viên được sửa.
 
 Trong Task Scheduler, tạo tác vụ riêng có tên `ElgDDNS Server`. Chọn đúng tài khoản đã tạo kho, **Run whether user is logged on or not** và trigger **At startup**. Dùng `C:\Windows\System32\cmd.exe` với đối số `/d /c ""C:\Program Files\ElgDDNS\elgddns.cmd""` nếu đây là vị trí đã chọn. Đặt chạy lại khi lỗi và chọn **Do not start a new instance**. Bỏ giới hạn [thời gian chạy mặc định 72 giờ](https://learn.microsoft.com/en-us/windows/win32/taskschd/tasksettings-executiontimelimit). Trên laptop, kiểm tra tùy chọn nguồn điện.
 

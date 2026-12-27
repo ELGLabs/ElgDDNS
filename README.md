@@ -7,8 +7,8 @@
 **Keep a Cloudflare DNS record pointed at your public IP, even when your ISP changes it.** ElgDDNS is a lightweight Dynamic DNS (DDNS) client written in Rust. Run it on a computer, NAS or router on your network. Enable background updates to check the IP every minute by default, even after you close the terminal. ElgDDNS writes to DNS only when a change is needed.
 
 ```sh
-./elglabs       # Set up or sync from the command line
-./elglabs tui   # Open the interactive Ratatui dashboard
+./elgddns       # Set up or sync from the command line
+./elgddns tui   # Open the interactive Ratatui dashboard
 ```
 
 ![ElgDDNS hostname entry in a 112×32 terminal with an animated connection between the two logos](docs/tui.gif)
@@ -22,10 +22,10 @@ From the repository root, run the following commands. If you plan to enable a sc
 ```sh
 cargo build --release --locked
 cd target/release
-./elglabs tui
+./elgddns tui
 ```
 
-On Windows, run `.\target\release\elglabs.exe tui` from the repository root after building. For a smaller CLI-only build with background updates, use `cargo build --locked --release --no-default-features`.
+On Windows, run `.\target\release\elgddns.exe tui` from the repository root after building. For a smaller CLI-only build with background updates, use `cargo build --locked --release --no-default-features`.
 
 [Platforms, OpenWrt and Docker](docs/en/platforms.md)
 
@@ -41,7 +41,7 @@ On Windows, run `.\target\release\elglabs.exe tui` from the repository root afte
 
 ## Change or stop background updates
 
-Open `./elglabs tui`, press `S` (Settings) → `Enter` (Timer), then `Y`. Enter a new interval, press `Enter` to keep the displayed value, or type `0` and confirm to stop. The interactive CLI also asks about scheduling after a sync. Choose `N` to leave the current settings unchanged. In a non-interactive script, the CLI syncs once by default.
+Open `./elgddns tui`, press `S` (Settings) → `Enter` (Timer), then `Y`. Enter a new interval, press `Enter` to keep the displayed value, or type `0` and confirm to stop. The interactive CLI also asks about scheduling after a sync. Choose `N` to leave the current settings unchanged. In a non-interactive script, the CLI syncs once by default.
 
 **Check the `Timer` line before logging out or rebooting.** A user schedule may require you to sign in again. If you see `Background / … min`, restart the worker after a reboot. For an always-on server, see [running at boot](docs/en/services.md) and [scheduling by operating system](docs/en/operations.md#background-updates).
 

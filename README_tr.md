@@ -7,8 +7,8 @@
 **İnternet sağlayıcınız genel IP adresinizi değiştirdiğinde Cloudflare DNS kaydınız yeni adresi göstersin.** ElgDDNS, Rust ile yazılmış hafif bir dinamik DNS (DDNS) istemcisidir. Ağınızdaki bir bilgisayarda, NAS cihazında veya yönlendiricide çalıştırabilirsiniz. Arka planda güncellemeyi açtığınızda terminali kapatsanız bile IP adresi varsayılan olarak dakikada bir kontrol edilir. DNS kayıtları yalnızca gerektiğinde değiştirilir.
 
 ```sh
-./elglabs       # Komut satırından kurulum veya eşitleme
-./elglabs tui   # Etkileşimli Ratatui panelini açma
+./elgddns       # Komut satırından kurulum veya eşitleme
+./elgddns tui   # Etkileşimli Ratatui panelini açma
 ```
 
 ![112×32 boyutunda bir terminalde ElgDDNS ana makine adı giriş ekranı ve iki logo arasındaki hareketli bağlantı](docs/tui.gif)
@@ -22,10 +22,10 @@ Aşağıdaki komutları deponun kök dizininde çalıştırın. Zamanlanmış g�
 ```sh
 cargo build --release --locked
 cd target/release
-./elglabs tui
+./elgddns tui
 ```
 
-Windows’ta derlemeden sonra deponun kök dizininde `.\target\release\elglabs.exe tui` komutunu çalıştırın. Yalnızca komut satırı arayüzünü ve arka plan güncellemelerini içeren daha küçük bir sürüm için `cargo build --locked --release --no-default-features` komutunu kullanın.
+Windows’ta derlemeden sonra deponun kök dizininde `.\target\release\elgddns.exe tui` komutunu çalıştırın. Yalnızca komut satırı arayüzünü ve arka plan güncellemelerini içeren daha küçük bir sürüm için `cargo build --locked --release --no-default-features` komutunu kullanın.
 
 [Platformlar, OpenWrt ve Docker kılavuzu (İngilizce)](docs/en/platforms.md)
 
@@ -41,7 +41,7 @@ Windows’ta derlemeden sonra deponun kök dizininde `.\target\release\elglabs.e
 
 ## Arka plan güncellemelerini değiştirme veya durdurma
 
-`./elglabs tui` komutuyla paneli açın. Önce `S` (Settings) → `Enter` (Timer), sonra `Y` tuşuna basın. Yeni bir aralık girin, ekrandaki değeri korumak için `Enter` tuşuna basın veya durdurmak için `0` yazıp onaylayın. Etkileşimli komut satırı da eşitlemeden sonra zamanlamayı sorar. Mevcut ayarları korumak için `N` seçeneğini kullanın. Etkileşimsiz bir betikte varsayılan olarak tek bir eşitleme yapılır.
+`./elgddns tui` komutuyla paneli açın. Önce `S` (Settings) → `Enter` (Timer), sonra `Y` tuşuna basın. Yeni bir aralık girin, ekrandaki değeri korumak için `Enter` tuşuna basın veya durdurmak için `0` yazıp onaylayın. Etkileşimli komut satırı da eşitlemeden sonra zamanlamayı sorar. Mevcut ayarları korumak için `N` seçeneğini kullanın. Etkileşimsiz bir betikte varsayılan olarak tek bir eşitleme yapılır.
 
 **Oturumu kapatmadan veya cihazı yeniden başlatmadan önce `Timer` satırına bakın.** Kullanıcı hesabına bağlı görevler için tekrar oturum açmanız gerekebilir. `Background / … min` görünüyorsa cihaz yeniden başladıktan sonra arka plan işlemini tekrar başlatın. Kesintisiz çalışması gereken sunucular için [açılışta çalıştırma](docs/en/services.md) ve [işletim sistemine göre zamanlama](docs/en/operations.md#background-updates) kılavuzlarına bakın (İngilizce).
 

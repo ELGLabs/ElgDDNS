@@ -27,14 +27,14 @@ Encryption protects a copied vault file. The running process needs the token in 
 ## Replace a token or recover a profile
 
 1. If you suspect a leak, [revoke or rotate the token in Cloudflare](https://developers.cloudflare.com/fundamentals/api/how-to/roll-token/) immediately.
-2. Open `./elglabs tui`, unlock the vault and press `E`. Re-enter the hostname and the new token. Review and confirm the proposed changes. Only a completed setup replaces the old vault.
+2. Open `./elgddns tui`, unlock the vault and press `E`. Re-enter the hostname and the new token. Review and confirm the proposed changes. Only a completed setup replaces the old vault.
 3. Press `U` to verify against Cloudflare. The scheduled task should run under the account that created the vault.
 
-If the vault is inaccessible or you use CLI Lite, stop the schedule and move `~/.elglabs/elgddns/` to a private backup location. Run `./elglabs` again to start setup. Keep the parent `~/.elglabs/` directory intact because other applications may use it.
+If the vault is inaccessible or you use CLI Lite, stop the schedule and move `~/.elglabs/elgddns/` to a private backup location. Run `./elgddns` again to start setup. Keep the parent `~/.elglabs/` directory intact because other applications may use it.
 
 ## Background updates
 
-Run `./elglabs` in a terminal or open `./elglabs tui` and press `S` for **Settings**, then `Enter` for **Timer**. Use `T` as a direct shortcut. Choose `Y` to edit the schedule. Enter a whole number from 1 to 1440 for the number of minutes between IP checks. Pressing `Enter` uses 1 minute on first setup and keeps the displayed interval on later visits. To disable an existing schedule, enter `0` and confirm with `Y`. Choose `N` to leave it unchanged. Pressing `Q` to exit the dashboard leaves the schedule running.
+Run `./elgddns` in a terminal or open `./elgddns tui` and press `S` for **Settings**, then `Enter` for **Timer**. Use `T` as a direct shortcut. Choose `Y` to edit the schedule. Enter a whole number from 1 to 1440 for the number of minutes between IP checks. Pressing `Enter` uses 1 minute on first setup and keeps the displayed interval on later visits. To disable an existing schedule, enter `0` and confirm with `Y`. Choose `N` to leave it unchanged. Pressing `Q` to exit the dashboard leaves the schedule running.
 
 | Mode | After closing the terminal | After logout or reboot |
 | --- | --- | --- |
@@ -45,7 +45,7 @@ Run `./elglabs` in a terminal or open `./elglabs tui` and press `S` for **Settin
 | `Background / … min` | A detached worker keeps the key in memory and reloads profile changes | Restart the worker after a reboot or when the OS terminates the session |
 | [Service or container](services.md) | Runs under a service manager | Can start before login if automatic startup and vault access are configured |
 
-The OS scheduler runs `elglabs --scheduled` every minute. If a check is not due, the process exits before opening the vault or connecting to Cloudflare. At a 7-minute interval, a check at 10:58 makes the next one due at 11:05. Sleep, network outages or another sync can delay a check. Missed checks are not replayed in a burst. A manual check with `U` leaves the interval unchanged.
+The OS scheduler runs `elgddns --scheduled` every minute. If a check is not due, the process exits before opening the vault or connecting to Cloudflare. At a 7-minute interval, a check at 10:58 makes the next one due at 11:05. Sleep, network outages or another sync can delay a check. Missed checks are not replayed in a burst. A manual check with `U` leaves the interval unchanged.
 
 For a passphrase-only worker, the parent sends the key once over a pipe. The worker holds it in memory. Neither the passphrase nor the token appears in command arguments or the schedule. On Linux, if you use the kernel keyring, reopen the app to enter your passphrase after a reboot. For operation before login or after an SSH disconnect, use a [system service](services.md).
 
@@ -54,6 +54,8 @@ For a passphrase-only worker, the parent sends the key once over a pipe. The wor
 Each due background check uses one Cloudflare DNS lookup for both A and AAAA. A match only updates the local timestamps. If someone edits the IP of a managed record without changing its ID, the next run restores the device’s IP. Use a dedicated DDNS hostname. One-off CLI runs may use cached results for up to 6 hours if the IP stays the same.
 
 **Read the `Timer` line.** `Off` means no schedule is enabled. `Stopped` means the worker has exited. `last check failed` indicates an unsuccessful check. For an OS schedule, `overdue` means more than one interval plus 90 seconds has elapsed. The scheduler name reflects the saved configuration. Inspect the actual job with `systemctl --user status elgddns.timer`, `crontab -l`, `launchctl print "gui/$(id -u)/org.elglabs.elgddns"` or the `ELGLabs-elgddns` task in Windows Task Scheduler.
+
+**Upgrading from `elglabs`.** Install `elgddns` beside the previous executable. Keep the old file until you have opened `./elgddns tui`, pressed `T` and confirmed the timer with `Y` and `Enter`. This preserves the interval and switches a matching app-managed job to the new path. Verify the next successful sync before removing the old file. For a manually installed service, update its executable path separately. The vault and profile directory stay in place.
 
 **Upgrading an old 5-minute schedule.** Run the program at its original location and open the timer settings. If prompted, upgrade the old job and select an interval. If a job was edited or points to a different location, review and remove only that job before creating a new one. Keep other crontab entries intact.
 

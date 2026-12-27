@@ -7,8 +7,8 @@
 **Mantén tu registro DNS de Cloudflare apuntando a tu IP pública aunque tu proveedor de internet la cambie.** ElgDDNS es un cliente ligero de DNS dinámico (DDNS) escrito en Rust. Puedes ejecutarlo en un ordenador, un NAS o un router de tu red. Al activar las actualizaciones en segundo plano, comprueba la IP cada minuto de forma predeterminada, incluso si cierras el terminal. Solo modifica los registros cuando hace falta.
 
 ```sh
-./elglabs       # Configurar o sincronizar desde la línea de comandos
-./elglabs tui   # Abrir el panel interactivo de Ratatui
+./elgddns       # Configurar o sincronizar desde la línea de comandos
+./elgddns tui   # Abrir el panel interactivo de Ratatui
 ```
 
 ![Pantalla de ElgDDNS para introducir el nombre de host en un terminal de 112×32, con una línea animada entre los dos logotipos](docs/tui.gif)
@@ -22,10 +22,10 @@ Ejecuta estos comandos desde la raíz del repositorio. Si vas a programar las ac
 ```sh
 cargo build --release --locked
 cd target/release
-./elglabs tui
+./elgddns tui
 ```
 
-En Windows, después de compilar, ejecuta `.\target\release\elglabs.exe tui` desde la raíz del repositorio. Para crear una versión más pequeña con solo la CLI y las actualizaciones en segundo plano, usa `cargo build --locked --release --no-default-features`.
+En Windows, después de compilar, ejecuta `.\target\release\elgddns.exe tui` desde la raíz del repositorio. Para crear una versión más pequeña con solo la CLI y las actualizaciones en segundo plano, usa `cargo build --locked --release --no-default-features`.
 
 [Plataformas, OpenWrt y Docker (en inglés)](docs/en/platforms.md)
 
@@ -41,7 +41,7 @@ En Windows, después de compilar, ejecuta `.\target\release\elglabs.exe tui` des
 
 ## Cambiar o detener las actualizaciones en segundo plano
 
-Abre `./elglabs tui`, pulsa `S` (Settings) → `Enter` (Timer) y después `Y`. Introduce otro intervalo, pulsa `Enter` para mantener el valor actual o escribe `0` y confirma para detener las actualizaciones. La CLI interactiva también pregunta por la programación después de sincronizar. Elige `N` para mantener la configuración. En un script no interactivo, la CLI sincroniza una sola vez de forma predeterminada.
+Abre `./elgddns tui`, pulsa `S` (Settings) → `Enter` (Timer) y después `Y`. Introduce otro intervalo, pulsa `Enter` para mantener el valor actual o escribe `0` y confirma para detener las actualizaciones. La CLI interactiva también pregunta por la programación después de sincronizar. Elige `N` para mantener la configuración. En un script no interactivo, la CLI sincroniza una sola vez de forma predeterminada.
 
 **Consulta la línea `Timer` antes de cerrar sesión o reiniciar.** Las tareas de usuario pueden requerir que vuelvas a iniciar sesión. Si aparece `Background / … min`, vuelve a iniciar el proceso en segundo plano después de reiniciar el equipo. Para servidores que deben funcionar de forma continua, consulta el [inicio automático](docs/en/services.md) y la [programación por sistema operativo](docs/en/operations.md#background-updates) en inglés.
 

@@ -7,8 +7,8 @@
 **即使網路業者更換了你的公用 IP，Cloudflare 上的網域名稱仍能指向正確的位址。** ElgDDNS 是以 Rust 撰寫的輕量級動態 DNS（DDNS）用戶端，可在電腦、NAS 或路由器上執行。啟用背景更新後，預設每分鐘檢查一次 IP。關閉終端機後也會繼續執行，僅在需要時修改 DNS 記錄。
 
 ```sh
-./elglabs       # 透過命令列設定或同步
-./elglabs tui   # 開啟 Ratatui 互動式控制面板
+./elgddns       # 透過命令列設定或同步
+./elgddns tui   # 開啟 Ratatui 互動式控制面板
 ```
 
 ![112×32 終端機中的 ElgDDNS 主機名稱輸入畫面，兩個標誌之間有動態連線](docs/tui.gif)
@@ -22,10 +22,10 @@
 ```sh
 cargo build --release --locked
 cd target/release
-./elglabs tui
+./elgddns tui
 ```
 
-在 Windows 上，編譯完成後從專案根目錄執行 `.\target\release\elglabs.exe tui`。若只需要命令列和背景更新，可用 `cargo build --locked --release --no-default-features` 編譯較小的版本。
+在 Windows 上，編譯完成後從專案根目錄執行 `.\target\release\elgddns.exe tui`。若只需要命令列和背景更新，可用 `cargo build --locked --release --no-default-features` 編譯較小的版本。
 
 [支援平台、OpenWrt 與 Docker（英文）](docs/en/platforms.md)
 
@@ -41,7 +41,7 @@ cd target/release
 
 ## 變更或停止背景更新
 
-開啟 `./elglabs tui`，先按 `S` (Settings) → `Enter` (Timer) 再按 `Y`。輸入新的間隔，按 `Enter` 保留畫面上的數值，或輸入 `0` 並確認以停止更新。互動式命令列也會在同步後詢問是否設定排程。選擇 `N` 保留現有設定。非互動式指令稿預設只同步一次。
+開啟 `./elgddns tui`，先按 `S` (Settings) → `Enter` (Timer) 再按 `Y`。輸入新的間隔，按 `Enter` 保留畫面上的數值，或輸入 `0` 並確認以停止更新。互動式命令列也會在同步後詢問是否設定排程。選擇 `N` 保留現有設定。非互動式指令稿預設只同步一次。
 
 **登出或重新開機前請查看 `Timer` 欄位。** 使用者排程可能需要重新登入才會恢復。若顯示 `Background / … min`，重新開機後請再次啟動背景程序。需持續運作的伺服器請參閱[開機自動執行](docs/en/services.md)及[各作業系統的排程方式](docs/en/operations.md#background-updates)（英文）。
 

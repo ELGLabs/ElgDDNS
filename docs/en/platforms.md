@@ -2,7 +2,7 @@
 
 [English README](../../README.md) · [Tiếng Việt](../platforms.md)
 
-The executable is named `elglabs` and the Cargo package is `elgddns`. The default build includes the CLI and the Ratatui dashboard. The Lite build includes the CLI and background scheduling. For servers, see [starting at boot](services.md).
+The executable and Cargo package are both named `elgddns`. The default build includes the CLI and the Ratatui dashboard. The Lite build includes the CLI and background scheduling. For servers, see [starting at boot](services.md).
 
 ## Tested platforms
 
@@ -35,10 +35,10 @@ rustup toolchain install nightly-2026-12-26 --profile minimal --component rust-s
 packaging/openwrt/build.sh mipsel
 ```
 
-The example produces `target/mipsel-unknown-linux-musl/release/elglabs`. Replace `mipsel` with the argument for your device. Append `lite` to build the CLI alone. Both 32-bit Lite builds use 4 KiB page alignment. Choose the full build if you are unsure of your kernel page size. Both variants write to the same output path.
+The example produces `target/mipsel-unknown-linux-musl/release/elgddns`. Replace `mipsel` with the argument for your device. Append `lite` to build the CLI alone. Both 32-bit Lite builds use 4 KiB page alignment. Choose the full build if you are unsure of your kernel page size. Both variants write to the same output path.
 
-1. Install `libcurl4` and `ca-bundle` from the package repository for your firmware. Copy only the executable to `/usr/bin/elglabs`. The build directory's libcurl is for linking only.
-2. Run `/usr/bin/elglabs` as the account that will update DNS. If the router uses root, keep the executable owned and writable only by root.
+1. Install `libcurl4` and `ca-bundle` from the package repository for your firmware. Copy only the executable to `/usr/bin/elgddns`. The build directory's libcurl is for linking only.
+2. Run `/usr/bin/elgddns` as the account that will update DNS. If the router uses root, keep the executable owned and writable only by root.
 3. If the vault can unlock unattended, use cron and check that its daemon is running. As root, you can also copy the [WAN hook](../../packaging/openwrt/95-elgddns) to `/etc/hotplug.d/iface/95-elgddns`. It watches `wan` and `wan6` and uses `/root/.elglabs/elgddns/`. Keep the regular checks enabled as well.
 4. If the vault cannot unlock unattended, choose a background worker when prompted. It detaches from the terminal, but the OS may stop it when it cleans up an SSH session. For boot-time operation, use the [procd template](services.md#openwrt) with a separately supplied passphrase.
 

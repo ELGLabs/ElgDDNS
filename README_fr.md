@@ -7,8 +7,8 @@
 **Gardez votre enregistrement DNS Cloudflare à jour même lorsque votre fournisseur d’accès change votre adresse IP publique.** ElgDDNS est un client DNS dynamique (DDNS) léger écrit en Rust. Installez-le sur un ordinateur, un NAS ou un routeur de votre réseau. Une fois les mises à jour en arrière-plan activées, il vérifie l’adresse IP toutes les minutes par défaut, même après la fermeture du terminal. Il ne modifie les enregistrements DNS qu’en cas de besoin.
 
 ```sh
-./elglabs       # Configurer ou synchroniser en ligne de commande
-./elglabs tui   # Ouvrir le tableau de bord interactif Ratatui
+./elgddns       # Configurer ou synchroniser en ligne de commande
+./elgddns tui   # Ouvrir le tableau de bord interactif Ratatui
 ```
 
 ![Saisie du nom d’hôte dans ElgDDNS sur un terminal de 112×32, avec un trait animé entre les deux logos](docs/tui.gif)
@@ -22,10 +22,10 @@ Exécutez les commandes suivantes à la racine du dépôt. Si vous comptez plani
 ```sh
 cargo build --release --locked
 cd target/release
-./elglabs tui
+./elgddns tui
 ```
 
-Sous Windows, après la compilation, exécutez `.\target\release\elglabs.exe tui` à la racine du dépôt. Pour obtenir une version allégée en ligne de commande qui conserve les mises à jour en arrière-plan, utilisez `cargo build --locked --release --no-default-features`.
+Sous Windows, après la compilation, exécutez `.\target\release\elgddns.exe tui` à la racine du dépôt. Pour obtenir une version allégée en ligne de commande qui conserve les mises à jour en arrière-plan, utilisez `cargo build --locked --release --no-default-features`.
 
 [Plateformes, OpenWrt et Docker (en anglais)](docs/en/platforms.md)
 
@@ -41,7 +41,7 @@ Sous Windows, après la compilation, exécutez `.\target\release\elglabs.exe tui
 
 ## Modifier ou arrêter les mises à jour en arrière-plan
 
-Ouvrez `./elglabs tui`, appuyez sur `S` (Settings) → `Enter` (Timer), puis sur `Y`. Saisissez un nouvel intervalle, appuyez sur `Enter` pour conserver la valeur affichée, ou tapez `0` et confirmez pour arrêter les mises à jour. En mode interactif, la ligne de commande propose aussi de régler la planification après la synchronisation. Choisissez `N` pour conserver les réglages actuels. Dans un script non interactif, la commande ne synchronise qu’une fois par défaut.
+Ouvrez `./elgddns tui`, appuyez sur `S` (Settings) → `Enter` (Timer), puis sur `Y`. Saisissez un nouvel intervalle, appuyez sur `Enter` pour conserver la valeur affichée, ou tapez `0` et confirmez pour arrêter les mises à jour. En mode interactif, la ligne de commande propose aussi de régler la planification après la synchronisation. Choisissez `N` pour conserver les réglages actuels. Dans un script non interactif, la commande ne synchronise qu’une fois par défaut.
 
 **Consultez la ligne `Timer` avant de fermer votre session ou de redémarrer.** Les tâches liées à votre compte peuvent nécessiter une nouvelle connexion. Si la ligne indique `Background / … min`, relancez le processus en arrière-plan après le redémarrage. Pour un serveur qui doit fonctionner en continu, consultez les guides sur le [lancement au démarrage](docs/en/services.md) et la [planification selon le système](docs/en/operations.md#background-updates) en anglais.
 

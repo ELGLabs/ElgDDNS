@@ -7,8 +7,8 @@
 **인터넷 제공업체가 공인 IP를 바꿔도 Cloudflare DNS 레코드가 새 주소를 가리키도록 유지하세요.** ElgDDNS는 Rust로 만든 가벼운 동적 DNS(DDNS) 클라이언트입니다. 컴퓨터, NAS 또는 라우터에서 실행할 수 있습니다. 백그라운드 업데이트를 켜면 터미널을 닫아도 기본적으로 1분마다 IP를 확인하며, 필요할 때만 DNS를 변경합니다.
 
 ```sh
-./elglabs       # 명령줄에서 설정하거나 동기화
-./elglabs tui   # Ratatui 대화형 대시보드 열기
+./elgddns       # 명령줄에서 설정하거나 동기화
+./elgddns tui   # Ratatui 대화형 대시보드 열기
 ```
 
 ![112×32 터미널에 표시된 ElgDDNS 호스트 이름 입력 화면과 두 로고 사이를 잇는 움직이는 선](docs/tui.gif)
@@ -22,10 +22,10 @@
 ```sh
 cargo build --release --locked
 cd target/release
-./elglabs tui
+./elgddns tui
 ```
 
-Windows에서는 빌드 후 저장소 루트에서 `.\target\release\elglabs.exe tui`를 실행하세요. 백그라운드 업데이트를 지원하는 더 작은 CLI 전용 버전은 `cargo build --locked --release --no-default-features`로 빌드합니다.
+Windows에서는 빌드 후 저장소 루트에서 `.\target\release\elgddns.exe tui`를 실행하세요. 백그라운드 업데이트를 지원하는 더 작은 CLI 전용 버전은 `cargo build --locked --release --no-default-features`로 빌드합니다.
 
 [지원 플랫폼, OpenWrt 및 Docker 안내(영어)](docs/en/platforms.md)
 
@@ -41,7 +41,7 @@ Windows에서는 빌드 후 저장소 루트에서 `.\target\release\elglabs.exe
 
 ## 백그라운드 업데이트 변경 또는 중지
 
-`./elglabs tui`를 열고 `S` (Settings) → `Enter` (Timer), `Y`를 차례로 누르세요. 새 간격을 입력하거나 `Enter`로 현재 값을 유지하세요. 중지하려면 `0`을 입력하고 확인하세요. 대화형 CLI에서도 동기화 후 예약 설정을 묻습니다. `N`을 선택하면 기존 설정이 유지됩니다. 비대화형 스크립트에서는 기본적으로 한 번만 동기화합니다.
+`./elgddns tui`를 열고 `S` (Settings) → `Enter` (Timer), `Y`를 차례로 누르세요. 새 간격을 입력하거나 `Enter`로 현재 값을 유지하세요. 중지하려면 `0`을 입력하고 확인하세요. 대화형 CLI에서도 동기화 후 예약 설정을 묻습니다. `N`을 선택하면 기존 설정이 유지됩니다. 비대화형 스크립트에서는 기본적으로 한 번만 동기화합니다.
 
 **로그아웃하거나 재부팅하기 전에 `Timer` 항목을 확인하세요.** 사용자 계정에 등록한 작업은 다시 로그인해야 실행될 수 있습니다. `Background / … min`이 보이면 재부팅 후 백그라운드 프로세스를 다시 시작하세요. 항상 켜 두는 서버는 [부팅 시 시작하기](docs/en/services.md) 및 [운영체제별 예약 실행 방식](docs/en/operations.md#background-updates)(영어)을 참고하세요.
 

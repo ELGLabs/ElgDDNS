@@ -7,8 +7,8 @@
 **Dein DNS-Eintrag bei Cloudflare zeigt auch dann auf die richtige öffentliche IP-Adresse, wenn dein Internetanbieter sie ändert.** ElgDDNS ist ein schlanker, in Rust geschriebener Client für dynamisches DNS (DDNS). Er läuft auf einem Rechner, NAS oder Router in deinem Netzwerk. Wenn du Hintergrundaktualisierungen aktivierst, prüft ElgDDNS die IP standardmäßig jede Minute, auch bei geschlossenem Terminal. DNS-Einträge ändert es nur bei Bedarf.
 
 ```sh
-./elglabs       # Über die Befehlszeile einrichten oder synchronisieren
-./elglabs tui   # Das interaktive Ratatui-Dashboard öffnen
+./elgddns       # Über die Befehlszeile einrichten oder synchronisieren
+./elgddns tui   # Das interaktive Ratatui-Dashboard öffnen
 ```
 
 ![Eingabe des Hostnamens in ElgDDNS in einem 112×32 großen Terminal mit einer animierten Verbindung zwischen den beiden Logos](docs/tui.gif)
@@ -22,10 +22,10 @@ Führe die folgenden Befehle im Stammverzeichnis des Repositorys aus. Wenn du ei
 ```sh
 cargo build --release --locked
 cd target/release
-./elglabs tui
+./elgddns tui
 ```
 
-Unter Windows startest du das Programm nach dem Kompilieren mit `.\target\release\elglabs.exe tui` im Stammverzeichnis des Repositorys. Für eine kleinere Version mit Befehlszeile und Hintergrundaktualisierungen verwende `cargo build --locked --release --no-default-features`.
+Unter Windows startest du das Programm nach dem Kompilieren mit `.\target\release\elgddns.exe tui` im Stammverzeichnis des Repositorys. Für eine kleinere Version mit Befehlszeile und Hintergrundaktualisierungen verwende `cargo build --locked --release --no-default-features`.
 
 [Plattformen, OpenWrt und Docker (Englisch)](docs/en/platforms.md)
 
@@ -41,7 +41,7 @@ Unter Windows startest du das Programm nach dem Kompilieren mit `.\target\releas
 
 ## Hintergrundaktualisierungen ändern oder beenden
 
-Öffne `./elglabs tui` und drücke erst `S` (Settings) → `Enter` (Timer), dann `Y`. Gib ein neues Intervall ein, behalte mit `Enter` den angezeigten Wert bei oder gib `0` ein und bestätige, um die Aktualisierungen zu beenden. Auch die interaktive Befehlszeile fragt nach der Synchronisierung nach dem Zeitplan. Mit `N` bleiben die Einstellungen unverändert. In einem nicht interaktiven Skript synchronisiert die CLI standardmäßig nur einmal.
+Öffne `./elgddns tui` und drücke erst `S` (Settings) → `Enter` (Timer), dann `Y`. Gib ein neues Intervall ein, behalte mit `Enter` den angezeigten Wert bei oder gib `0` ein und bestätige, um die Aktualisierungen zu beenden. Auch die interaktive Befehlszeile fragt nach der Synchronisierung nach dem Zeitplan. Mit `N` bleiben die Einstellungen unverändert. In einem nicht interaktiven Skript synchronisiert die CLI standardmäßig nur einmal.
 
 **Prüfe vor dem Abmelden oder Neustarten die Zeile `Timer`.** Bei benutzergebundenen Aufgaben musst du dich eventuell erneut anmelden. Steht dort `Background / … min`, starte den Hintergrundprozess nach einem Neustart erneut. Für Server im Dauerbetrieb findest du hier die englischen Anleitungen zum [Start beim Hochfahren](docs/en/services.md) und zur [Zeitplanung je Betriebssystem](docs/en/operations.md#background-updates).
 

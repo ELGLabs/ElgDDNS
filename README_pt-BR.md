@@ -7,8 +7,8 @@
 **Mantenha o registro DNS da Cloudflare apontando para seu IP público, mesmo quando o provedor mudar o endereço.** O ElgDDNS é um cliente leve de DNS dinâmico (DDNS) escrito em Rust. Você pode usá-lo em um computador, NAS ou roteador da sua rede. Ao ativar as atualizações em segundo plano, ele verifica o IP a cada minuto por padrão, mesmo depois que você fecha o terminal. Só altera o DNS quando necessário.
 
 ```sh
-./elglabs       # Configurar ou sincronizar pela linha de comando
-./elglabs tui   # Abrir o painel interativo do Ratatui
+./elgddns       # Configurar ou sincronizar pela linha de comando
+./elgddns tui   # Abrir o painel interativo do Ratatui
 ```
 
 ![Tela de entrada do nome do host no ElgDDNS em um terminal de 112×32, com uma linha animada entre os dois logotipos](docs/tui.gif)
@@ -22,10 +22,10 @@ Execute os comandos a seguir na raiz do repositório. Se quiser agendar atualiza
 ```sh
 cargo build --release --locked
 cd target/release
-./elglabs tui
+./elgddns tui
 ```
 
-No Windows, após compilar, execute `.\target\release\elglabs.exe tui` na raiz do repositório. Para gerar uma versão menor, apenas com a CLI e suporte a atualizações em segundo plano, use `cargo build --locked --release --no-default-features`.
+No Windows, após compilar, execute `.\target\release\elgddns.exe tui` na raiz do repositório. Para gerar uma versão menor, apenas com a CLI e suporte a atualizações em segundo plano, use `cargo build --locked --release --no-default-features`.
 
 [Plataformas, OpenWrt e Docker (em inglês)](docs/en/platforms.md)
 
@@ -41,7 +41,7 @@ No Windows, após compilar, execute `.\target\release\elglabs.exe tui` na raiz d
 
 ## Alterar ou interromper as atualizações em segundo plano
 
-Abra `./elglabs tui`, pressione `S` (Settings) → `Enter` (Timer) e depois `Y`. Digite o novo intervalo, pressione `Enter` para manter o valor exibido ou digite `0` e confirme para parar. A CLI interativa também pergunta sobre o agendamento após a sincronização. Escolha `N` para manter as configurações atuais. Em um script não interativo, a CLI sincroniza uma única vez por padrão.
+Abra `./elgddns tui`, pressione `S` (Settings) → `Enter` (Timer) e depois `Y`. Digite o novo intervalo, pressione `Enter` para manter o valor exibido ou digite `0` e confirme para parar. A CLI interativa também pergunta sobre o agendamento após a sincronização. Escolha `N` para manter as configurações atuais. Em um script não interativo, a CLI sincroniza uma única vez por padrão.
 
 **Confira a linha `Timer` antes de encerrar a sessão ou reiniciar o sistema.** Tarefas vinculadas à conta podem exigir que você entre novamente. Se aparecer `Background / … min`, inicie o processo em segundo plano novamente após a reinicialização. Para servidores que precisam funcionar continuamente, veja [como iniciar com o sistema](docs/en/services.md) e [como funciona o agendamento em cada sistema operacional](docs/en/operations.md#background-updates) em inglês.
 

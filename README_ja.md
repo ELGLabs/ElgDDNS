@@ -7,8 +7,8 @@
 **プロバイダーがグローバル IP アドレスを変更しても、Cloudflare の DNS レコードを最新の状態に保てます。** ElgDDNS は Rust 製の軽量なダイナミック DNS（DDNS）クライアントです。パソコン、NAS、ルーターで動作します。バックグラウンド更新を有効にすると、端末を閉じた後も既定で 1 分ごとに IP を確認し、必要なときだけ DNS レコードを書き換えます。
 
 ```sh
-./elglabs       # コマンドラインで初期設定または同期を行う
-./elglabs tui   # Ratatui の対話型ダッシュボードを開く
+./elgddns       # コマンドラインで初期設定または同期を行う
+./elgddns tui   # Ratatui の対話型ダッシュボードを開く
 ```
 
 ![112×32 の端末に表示された ElgDDNS のホスト名入力画面。2 つのロゴを結ぶ線が動きます](docs/tui.gif)
@@ -22,10 +22,10 @@
 ```sh
 cargo build --release --locked
 cd target/release
-./elglabs tui
+./elgddns tui
 ```
 
-Windows ではビルド後、リポジトリのルートから `.\target\release\elglabs.exe tui` を実行します。バックグラウンド更新に対応した小さな CLI 専用版は `cargo build --locked --release --no-default-features` でビルドできます。
+Windows ではビルド後、リポジトリのルートから `.\target\release\elgddns.exe tui` を実行します。バックグラウンド更新に対応した小さな CLI 専用版は `cargo build --locked --release --no-default-features` でビルドできます。
 
 [対応環境、OpenWrt、Docker（英語）](docs/en/platforms.md)
 
@@ -41,7 +41,7 @@ Windows ではビルド後、リポジトリのルートから `.\target\release
 
 ## 更新間隔を変更する、または更新を停止する
 
-`./elglabs tui` を開き、`S` (Settings) → `Enter` (Timer)、`Y` の順に押します。新しい間隔を入力するか、`Enter` で表示中の値を維持します。停止するには `0` を入力して確定します。対話型 CLI でも同期後にスケジュールを設定できます。`N` で設定を変更せずに終了します。非対話型のスクリプトでは、既定で 1 回だけ同期します。
+`./elgddns tui` を開き、`S` (Settings) → `Enter` (Timer)、`Y` の順に押します。新しい間隔を入力するか、`Enter` で表示中の値を維持します。停止するには `0` を入力して確定します。対話型 CLI でも同期後にスケジュールを設定できます。`N` で設定を変更せずに終了します。非対話型のスクリプトでは、既定で 1 回だけ同期します。
 
 **ログアウトや再起動の前に `Timer` 欄を確認してください。** ユーザー単位のスケジュールでは再ログインが必要な場合があります。`Background / … min` と表示される場合は、再起動後にバックグラウンド処理をもう一度開始してください。常時稼働するサーバーについては[起動時の自動実行](docs/en/services.md)と [OS ごとの動作](docs/en/operations.md#background-updates)（英語）をご覧ください。
 

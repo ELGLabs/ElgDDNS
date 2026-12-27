@@ -25,14 +25,14 @@ Mã hóa giảm rủi ro khi chỉ file kho bị sao chép. Tiến trình cần 
 ### Thay token hoặc khôi phục
 
 1. Nếu nghi bị lộ, [thu hồi hoặc xoay token](https://developers.cloudflare.com/fundamentals/api/how-to/roll-token/) trên Cloudflare ngay.
-2. Mở `./elglabs tui`, mở khóa kho cục bộ và nhấn `E`. Nhập lại hostname và token mới. Kiểm tra các thay đổi rồi xác nhận. Chỉ bản cấu hình hoàn tất mới thay thế kho cũ.
+2. Mở `./elgddns tui`, mở khóa kho cục bộ và nhấn `E`. Nhập lại hostname và token mới. Kiểm tra các thay đổi rồi xác nhận. Chỉ bản cấu hình hoàn tất mới thay thế kho cũ.
 3. Nhấn `U` để đối chiếu với Cloudflare. Nếu bộ lập lịch dùng tài khoản khác, cấp lại lịch dưới đúng tài khoản đã thiết lập kho.
 
-Nếu không thể mở kho hoặc dùng CLI Lite, hãy dừng lịch và chuyển thư mục `~/.elglabs/elgddns/` đến nơi sao lưu riêng. Sau đó chạy lại `./elglabs` để thiết lập. Không xóa thư mục `~/.elglabs/` vì ứng dụng khác có thể dùng chung.
+Nếu không thể mở kho hoặc dùng CLI Lite, hãy dừng lịch và chuyển thư mục `~/.elglabs/elgddns/` đến nơi sao lưu riêng. Sau đó chạy lại `./elgddns` để thiết lập. Không xóa thư mục `~/.elglabs/` vì ứng dụng khác có thể dùng chung.
 
 ### Lịch cập nhật
 
-Chạy `./elglabs` trong terminal hoặc mở `./elglabs tui`, nhấn `S` để vào **Settings** rồi `Enter` để chọn **Timer**. Phím `T` mở thẳng phần hẹn giờ. Chọn `Y` nếu muốn sửa lịch. Nhập số nguyên từ 1 đến 1440 để đặt số phút giữa hai lần kiểm tra IP. Lần đầu nhấn `Enter` dùng 1 phút, những lần sau giữ chu kỳ hiển thị. Nhập `0` khi có lịch rồi chọn `Y` để tắt. Chọn `N` giữ nguyên. Thoát TUI bằng `Q` không tắt lịch.
+Chạy `./elgddns` trong terminal hoặc mở `./elgddns tui`, nhấn `S` để vào **Settings** rồi `Enter` để chọn **Timer**. Phím `T` mở thẳng phần hẹn giờ. Chọn `Y` nếu muốn sửa lịch. Nhập số nguyên từ 1 đến 1440 để đặt số phút giữa hai lần kiểm tra IP. Lần đầu nhấn `Enter` dùng 1 phút, những lần sau giữ chu kỳ hiển thị. Nhập `0` khi có lịch rồi chọn `Y` để tắt. Chọn `N` giữ nguyên. Thoát TUI bằng `Q` không tắt lịch.
 
 | Chế độ | Sau khi đóng terminal | Sau khi đăng xuất hoặc khởi động lại |
 | --- | --- | --- |
@@ -43,7 +43,7 @@ Chạy `./elglabs` trong terminal hoặc mở `./elglabs tui`, nhấn `S` để 
 | `Background / … min` | Tiến trình riêng giữ khóa trong RAM và tự đọc lại thay đổi cấu hình | Cần khởi động lại tiến trình sau reboot hoặc khi hệ điều hành dọn phiên |
 | [Dịch vụ và container](services.md) | Trình quản lý dịch vụ chịu trách nhiệm chạy | Có thể chạy trước khi đăng nhập nếu đã cấu hình tự khởi động và có nguồn mở kho |
 
-Lịch hệ điều hành gọi `elglabs --scheduled` mỗi phút. Nếu chưa đến hạn, chương trình thoát trước khi mở kho hay kết nối Cloudflare. Ví dụ, đặt 7 phút và kiểm tra lúc 10:58 thì lượt tiếp theo đến hạn lúc 11:05. Lịch có thể trễ khi máy ngủ, mất mạng hoặc bận đồng bộ. Lượt chạy lại không phát lại toàn bộ các lượt đã lỡ. Đồng bộ thủ công bằng `U` không thay đổi chu kỳ.
+Lịch hệ điều hành gọi `elgddns --scheduled` mỗi phút. Nếu chưa đến hạn, chương trình thoát trước khi mở kho hay kết nối Cloudflare. Ví dụ, đặt 7 phút và kiểm tra lúc 10:58 thì lượt tiếp theo đến hạn lúc 11:05. Lịch có thể trễ khi máy ngủ, mất mạng hoặc bận đồng bộ. Lượt chạy lại không phát lại toàn bộ các lượt đã lỡ. Đồng bộ thủ công bằng `U` không thay đổi chu kỳ.
 
 Khi chỉ dùng mật khẩu, tiến trình riêng nhận khóa qua đường ống một lần rồi giữ trong RAM. Không có mật khẩu hoặc token trong tham số lệnh hay lịch. Sau khi khởi động lại máy Linux sử dụng kernel keyring, mở ứng dụng để nhập lại mật khẩu. Nếu cần tiếp tục sau khi ngắt SSH hoặc khi chưa đăng nhập, dùng [dịch vụ hệ thống](services.md).
 
@@ -52,6 +52,8 @@ Khi chỉ dùng mật khẩu, tiến trình riêng nhận khóa qua đường �
 Mỗi lượt chạy nền đến hạn dùng chung một lần đọc DNS trên Cloudflare cho A và AAAA. Khi khớp, chương trình chỉ cập nhật thời gian trong file cục bộ. Nếu bản ghi có cùng ID bị đổi IP ở nơi khác, lần chạy kế tiếp sẽ đưa nó về IP của máy này. Chỉ nên dùng hostname riêng cho DDNS. Lệnh CLI chạy một lần có thể dùng cache tối đa 6 giờ khi IP không đổi.
 
 **Kiểm tra trạng thái** ở dòng `Timer`. `Off` là chưa bật, `Stopped` là tiến trình đã thoát. `last check failed` cho biết lượt kiểm tra trước bị lỗi. Với lịch hệ điều hành, `overdue` cho biết đã trễ hơn chu kỳ cộng 90 giây. Tên bộ lập lịch phản ánh cấu hình đã lưu. Để kiểm tra dịch vụ thực tế, dùng `systemctl --user status elgddns.timer`, `crontab -l`, `launchctl print "gui/$(id -u)/org.elglabs.elgddns"` hoặc xem `ELGLabs-elgddns` trong Task Scheduler.
+
+**Nâng cấp từ `elglabs`.** Đặt `elgddns` cùng thư mục với tệp cũ. Giữ tệp cũ, mở `./elgddns tui`, nhấn `T`, chọn `Y` rồi nhấn `Enter`. Thao tác này giữ nguyên chu kỳ và chuyển lịch khớp với mẫu của ứng dụng sang đường dẫn mới. Kiểm tra lượt đồng bộ tiếp theo thành công trước khi bỏ tệp cũ. Nếu bạn tự cài dịch vụ, hãy cập nhật riêng đường dẫn tệp thực thi của dịch vụ đó. Kho token và thư mục cấu hình vẫn giữ nguyên.
 
 **Khi nâng cấp từ lịch 5 phút** hãy chạy chương trình ở đúng vị trí cũ và mở phần lịch. Nếu ứng dụng nhận ra lịch cũ, chọn nâng cấp rồi nhập chu kỳ mong muốn. Khi gặp lịch đã sửa hoặc trỏ sang đường dẫn khác, kiểm tra và gỡ mục cũ trước khi tạo lịch mới. Không xóa toàn bộ crontab.
 

@@ -1,6 +1,6 @@
 # Chọn bản chạy
 
-Tên binary là `elglabs`, tên gói Cargo là `elgddns`. Bản mặc định có CLI và Ratatui. Bản Lite chỉ có CLI và vẫn hỗ trợ lịch nền. [Mẫu chạy lúc khởi động máy chủ](services.md) có sẵn cho các trình quản lý dịch vụ thông dụng.
+Tệp thực thi và gói Cargo đều có tên `elgddns`. Bản mặc định có CLI và Ratatui. Bản Lite chỉ có CLI và vẫn hỗ trợ lịch nền. [Mẫu chạy lúc khởi động máy chủ](services.md) có sẵn cho các trình quản lý dịch vụ thông dụng.
 
 ### Các nền tảng đã thử
 
@@ -33,10 +33,10 @@ rustup toolchain install nightly-2026-12-26 --profile minimal --component rust-s
 packaging/openwrt/build.sh mipsel
 ```
 
-Binary nằm trong `target/mipsel-unknown-linux-musl/release/elglabs`. Thay `mipsel` bằng kiến trúc ở bảng trên nếu cần. Với bản CLI, thêm `lite` vào cuối lệnh build. Hai bản Lite 32-bit dùng căn chỉnh trang 4 KiB. Nếu không chắc kích thước trang của kernel, chọn bản đầy đủ. Hai cấu hình build ghi cùng đường dẫn đầu ra.
+Binary nằm trong `target/mipsel-unknown-linux-musl/release/elgddns`. Thay `mipsel` bằng kiến trúc ở bảng trên nếu cần. Với bản CLI, thêm `lite` vào cuối lệnh build. Hai bản Lite 32-bit dùng căn chỉnh trang 4 KiB. Nếu không chắc kích thước trang của kernel, chọn bản đầy đủ. Hai cấu hình build ghi cùng đường dẫn đầu ra.
 
-1. Cài `libcurl4` và `ca-bundle` từ kho gói đúng firmware. Chỉ chép **binary** sang `/usr/bin/elglabs`. Bản libcurl trong thư mục build chỉ dùng để liên kết.
-2. Chạy `/usr/bin/elglabs` bằng tài khoản sẽ cập nhật DNS. Với router dùng root, giữ binary thuộc quyền root và chỉ cho root ghi.
+1. Cài `libcurl4` và `ca-bundle` từ kho gói đúng firmware. Chỉ chép **binary** sang `/usr/bin/elgddns`. Bản libcurl trong thư mục build chỉ dùng để liên kết.
+2. Chạy `/usr/bin/elgddns` bằng tài khoản sẽ cập nhật DNS. Với router dùng root, giữ binary thuộc quyền root và chỉ cho root ghi.
 3. Nếu có thể mở khóa tự động, dùng cron định kỳ. Kiểm tra dịch vụ cron của router đang chạy. Có thể chép thêm [hook WAN](../packaging/openwrt/95-elgddns) vào `/etc/hotplug.d/iface/95-elgddns` nếu cài bằng root. Hook sử dụng `/root/.elglabs/elgddns/`, lắng nghe `wan` và `wan6`. Nó không thay thế lượt kiểm tra định kỳ.
 4. Nếu router không thể tự mở kho, hãy chọn tiến trình nền khi ứng dụng hỏi. Tiến trình tách khỏi terminal, nhưng có thể bị dừng khi hệ điều hành dọn phiên SSH. Để chạy từ lúc khởi động, dùng [mẫu procd](services.md#openwrt) với mật khẩu kho được cấp riêng.
 

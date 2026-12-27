@@ -7,8 +7,8 @@
 **Giữ tên miền Cloudflare trỏ đúng IP khi nhà mạng đổi địa chỉ.** ElgDDNS là ứng dụng DNS động (DDNS) gọn nhẹ, viết bằng Rust. Bạn có thể chạy trên máy tính trong mạng nhà, NAS hoặc router. Lần đầu bạn nhập tên miền và API token. Khi bật cập nhật nền, bạn có thể đóng terminal. ElgDDNS mặc định kiểm tra IP mỗi phút và chỉ gửi thay đổi DNS khi cần.
 
 ```sh
-./elglabs       # Thiết lập hoặc đồng bộ qua dòng lệnh
-./elglabs tui   # Mở bảng điều khiển Ratatui
+./elgddns       # Thiết lập hoặc đồng bộ qua dòng lệnh
+./elgddns tui   # Mở bảng điều khiển Ratatui
 ```
 
 ![Màn hình nhập hostname của ElgDDNS trên terminal 112×32 với đường nối chuyển động giữa hai logo](docs/tui.gif)
@@ -22,10 +22,10 @@ Chạy các lệnh sau từ thư mục gốc của dự án. Nếu muốn bật 
 ```sh
 cargo build --release --locked
 cd target/release
-./elglabs tui
+./elgddns tui
 ```
 
-Trên Windows, sau khi biên dịch, chạy `.\target\release\elglabs.exe tui` từ thư mục gốc của dự án. Bản chỉ có CLI vẫn hỗ trợ chạy nền. Để biên dịch bản này, dùng `cargo build --locked --release --no-default-features`.
+Trên Windows, sau khi biên dịch, chạy `.\target\release\elgddns.exe tui` từ thư mục gốc của dự án. Bản chỉ có CLI vẫn hỗ trợ chạy nền. Để biên dịch bản này, dùng `cargo build --locked --release --no-default-features`.
 
 [Hướng dẫn cho OpenWrt, Docker và danh sách nền tảng](docs/platforms.md)
 
@@ -41,7 +41,7 @@ Trên Windows, sau khi biên dịch, chạy `.\target\release\elglabs.exe tui` t
 
 ## Đổi lịch hoặc dừng chạy nền
 
-Mở `./elglabs tui`, nhấn `S` (Settings) → `Enter` (Timer) rồi chọn `Y`. Nhập chu kỳ mới hoặc nhập `0` và xác nhận để dừng. Nhấn `Enter` để giữ số phút đang hiển thị. Bản CLI cũng hỏi về lịch sau lượt đồng bộ trong terminal. Chọn `N` để giữ nguyên hiện trạng. Khi gọi từ script không tương tác, CLI mặc định chỉ đồng bộ một lần.
+Mở `./elgddns tui`, nhấn `S` (Settings) → `Enter` (Timer) rồi chọn `Y`. Nhập chu kỳ mới hoặc nhập `0` và xác nhận để dừng. Nhấn `Enter` để giữ số phút đang hiển thị. Bản CLI cũng hỏi về lịch sau lượt đồng bộ trong terminal. Chọn `N` để giữ nguyên hiện trạng. Khi gọi từ script không tương tác, CLI mặc định chỉ đồng bộ một lần.
 
 **Đóng terminal khác với đăng xuất hoặc khởi động lại.** Dòng `Timer` cho biết chế độ đang dùng. Lịch theo tài khoản có thể cần đăng nhập lại. Nếu dòng này hiện `Background / … min`, hãy bật lại sau khi khởi động máy. Với máy chủ cần chạy liên tục, xem [cách chạy từ lúc khởi động](docs/services.md). Xem thêm [trạng thái và giới hạn từng hệ điều hành](docs/operations.md#lịch-cập-nhật).
 

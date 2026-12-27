@@ -7,8 +7,8 @@
 **Jaga agar catatan DNS Cloudflare tetap mengarah ke IP publik Anda saat penyedia internet mengganti alamatnya.** ElgDDNS adalah klien Dynamic DNS (DDNS) ringan yang ditulis dalam Rust. Jalankan di komputer, NAS, atau router di jaringan Anda. Jika pembaruan latar belakang aktif, alamat IP diperiksa setiap menit secara default, bahkan setelah terminal ditutup. Catatan DNS hanya diubah jika perlu.
 
 ```sh
-./elglabs       # Atur atau sinkronkan melalui baris perintah
-./elglabs tui   # Buka dasbor interaktif Ratatui
+./elgddns       # Atur atau sinkronkan melalui baris perintah
+./elgddns tui   # Buka dasbor interaktif Ratatui
 ```
 
 ![Formulir nama host ElgDDNS pada terminal 112×32 dengan animasi garis yang menghubungkan kedua logo](docs/tui.gif)
@@ -22,10 +22,10 @@ Jalankan perintah berikut dari direktori utama repositori. Jika ingin mengaktifk
 ```sh
 cargo build --release --locked
 cd target/release
-./elglabs tui
+./elgddns tui
 ```
 
-Di Windows, jalankan `.\target\release\elglabs.exe tui` dari direktori utama repositori setelah kompilasi. Untuk membuat versi CLI yang lebih kecil dan tetap mendukung pembaruan latar belakang, gunakan `cargo build --locked --release --no-default-features`.
+Di Windows, jalankan `.\target\release\elgddns.exe tui` dari direktori utama repositori setelah kompilasi. Untuk membuat versi CLI yang lebih kecil dan tetap mendukung pembaruan latar belakang, gunakan `cargo build --locked --release --no-default-features`.
 
 [Panduan platform, OpenWrt, dan Docker dalam bahasa Inggris](docs/en/platforms.md)
 
@@ -41,7 +41,7 @@ Di Windows, jalankan `.\target\release\elglabs.exe tui` dari direktori utama rep
 
 ## Ubah atau hentikan pembaruan latar belakang
 
-Buka `./elglabs tui`, tekan `S` (Settings) → `Enter` (Timer), lalu `Y`. Masukkan interval baru, tekan `Enter` untuk mempertahankan nilai yang ditampilkan, atau ketik `0` dan konfirmasikan untuk berhenti. CLI interaktif juga menanyakan jadwal setelah sinkronisasi. Pilih `N` untuk mempertahankan pengaturan saat ini. Dalam skrip noninteraktif, secara default CLI hanya menyinkronkan satu kali.
+Buka `./elgddns tui`, tekan `S` (Settings) → `Enter` (Timer), lalu `Y`. Masukkan interval baru, tekan `Enter` untuk mempertahankan nilai yang ditampilkan, atau ketik `0` dan konfirmasikan untuk berhenti. CLI interaktif juga menanyakan jadwal setelah sinkronisasi. Pilih `N` untuk mempertahankan pengaturan saat ini. Dalam skrip noninteraktif, secara default CLI hanya menyinkronkan satu kali.
 
 **Periksa baris `Timer` sebelum keluar dari akun atau memulai ulang perangkat.** Jadwal pengguna mungkin mengharuskan Anda masuk lagi. Jika muncul `Background / … min`, jalankan kembali proses latar belakang setelah perangkat dimulai ulang. Untuk server yang harus selalu aktif, lihat [cara menjalankan saat boot](docs/en/services.md) dan [penjadwalan per sistem operasi](docs/en/operations.md#background-updates) dalam bahasa Inggris.
 
