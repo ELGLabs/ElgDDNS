@@ -2,6 +2,8 @@
 
 [English](README.md) · [Tiếng Việt](README_vi.md) · [简体中文](README_zh-CN.md) · **繁體中文** · [日本語](README_ja.md) · [한국어](README_ko.md) · [Bahasa Indonesia](README_id.md)
 
+[Español](README_es.md) · [Português (Brasil)](README_pt-BR.md) · [Français](README_fr.md) · [Deutsch](README_de.md)
+
 **即使網路業者更換了你的公用 IP，Cloudflare 上的網域名稱仍能指向正確的位址。** ElgDDNS 是以 Rust 撰寫的輕量級動態 DNS（DDNS）用戶端，可在電腦、NAS 或路由器上執行。啟用背景更新後，預設每分鐘檢查一次 IP。關閉終端機後也會繼續執行，僅在需要時修改 DNS 記錄。
 
 ```sh

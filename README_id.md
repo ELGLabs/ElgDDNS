@@ -2,6 +2,8 @@
 
 [English](README.md) · [Tiếng Việt](README_vi.md) · [简体中文](README_zh-CN.md) · [繁體中文](README_zh-TW.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · **Bahasa Indonesia**
 
+[Español](README_es.md) · [Português (Brasil)](README_pt-BR.md) · [Français](README_fr.md) · [Deutsch](README_de.md)
+
 **Jaga agar catatan DNS Cloudflare tetap mengarah ke IP publik Anda saat penyedia internet mengganti alamatnya.** ElgDDNS adalah klien Dynamic DNS (DDNS) ringan yang ditulis dalam Rust. Jalankan di komputer, NAS, atau router di jaringan Anda. Jika pembaruan latar belakang aktif, alamat IP diperiksa setiap menit secara default, bahkan setelah terminal ditutup. Catatan DNS hanya diubah jika perlu.
 
 ```sh
