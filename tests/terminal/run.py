@@ -204,6 +204,53 @@ def exercise(exe, home):
     print("Offline CLI and TUI scenarios passed.")
 
 
+def exercise_settings(exe, home):
+    profile = home / ".elglabs" / "elgddns"
+    before = {name: (profile / name).read_bytes() for name in ("vault.bin", "state.json")}
+    unlock = (b"Vault passphrase", PASSWORD + b"\r")
+
+    def click(col, row):
+        return f"\x1b[<0;{col};{row}M\x1b[<0;{col};{row}m".encode()
+
+    # Test the rendered hit areas at 105x27, including Esc Back and Q Close UI.
+    data = terminal(exe, home, [
+        unlock,
+        (b"OVERVIEW", click(52, 22)),
+        (b"SETTINGS", click(15, 16)),  # Animation
+        (b"Enter Toggle", click(15, 17)),  # Pixel mode
+        (b"ASCII", click(94, 25)),  # Esc Back
+        (b"OVERVIEW", click(91, 22)),  # Q Close UI
+    ], tui=True)
+    menu = final_screen(data.rsplit(b"OVERVIEW", 1)[0])
+    for label in ("Timer", "Hostname & token", "Colors", "Animation", "Pixel mode", "Mouse"):
+        assert label in menu
+    assert any("Animation" in row and "Off" in row for row in menu.splitlines())
+    assert any("Pixel mode" in row and "ASCII" in row for row in menu.splitlines())
+    screen = final_screen(data)
+    assert "S Settings" in screen and "Q Close UI" in screen and "U Sync" in screen
+    assert "E Edit" not in screen and "S Timer" not in screen and "F3 Pause" not in screen
+    assert "Background sync is off." in screen
+
+    # Walk into the profile editor and cancel back to the same row.
+    # Toggle mouse selection, restore it and return to the overview.
+    data = terminal(exe, home, [
+        unlock,
+        (b"OVERVIEW", b"s"),
+        (b"SETTINGS", b"\x1b[B\r"),
+        (b"01 / 03", b"\x1b"),
+        (b"SETTINGS", b"\x1bOQ"),
+        (b"\x1b[?1006l", b"\x1bOQ"),
+        (b"\x1b[?1006h", b"\x1b"),
+        (b"OVERVIEW", b"q"),
+    ], tui=True)
+    assert "Q Close UI" in final_screen(data)
+    assert data.count(b"\x1b[?1006l") == 2
+    assert data.count(b"\x1b[?1006h") == 2
+    assert all((profile / name).read_bytes() == old for name, old in before.items())
+    assert not (profile / "schedule.json").exists()
+    print("Dashboard, settings navigation, mouse and cancellation checks passed.")
+
+
 def worker_active(profile):
     with (profile / "worker.lock").open("r+") as handle:
         try:
@@ -302,14 +349,16 @@ def exercise_worker(exe, home, real_minute):
     minutes = b"Interval in minutes > "
     plan = lambda: json.loads(path.read_text())
     try:
-        # S opens the timer. Select a custom interval and exit the TUI.
+        # S opens Settings, with Timer selected. Set an interval and exit.
         data = terminal(exe, home, [
             (b"Vault passphrase", PASSWORD + b"\r"),
-            (b"OVERVIEW", b"sy7\r"),
+            (b"OVERVIEW", b"s"),
+            (b"SETTINGS", b"\ry7\r"),
             (b"OVERVIEW", b"q"),
         ], tui=True)
         assert "Starting the background worker" in final_screen(data.rsplit(b"OVERVIEW", 1)[0])
         assert "Background / 7 min" in final_screen(data)
+        assert "Sync continues after you close." in final_screen(data)
         assert plan()["minutes"] == 7 and plan()["mode"] == "worker"
         assert worker_active(profile)
         terminal(exe, home, [unlock, yes, (minutes, b"0\r"), no])
@@ -326,7 +375,7 @@ def exercise_worker(exe, home, real_minute):
         # Restart from the dashboard and close its window without pressing Q.
         terminal(exe, home, [
             (b"Vault passphrase", PASSWORD + b"\r"),
-            (b"OVERVIEW", b"sy\r"),
+            (b"OVERVIEW", b"sty\r"),
             (b"OVERVIEW", b""),
         ], tui=True, hangup=True)
         assert plan()["minutes"] == 1 and worker_active(profile)
@@ -340,10 +389,11 @@ def exercise_worker(exe, home, real_minute):
             assert TOKEN not in item.read_bytes() and PASSWORD not in item.read_bytes()
         data = terminal(exe, home, [
             (b"Vault passphrase", PASSWORD + b"\r"),
-            (b"OVERVIEW", b"sy0\ry"),
+            (b"OVERVIEW", b"sty0\ry"),
             (b"OVERVIEW", b"q"),
         ], tui=True)
         assert "Stopping the background worker" in final_screen(data.rsplit(b"OVERVIEW", 1)[0])
+        assert "Background sync is off." in final_screen(data)
         assert plan()["mode"] == "off"
         wait_for(lambda: not worker_active(profile), 6)
         # Now the CLI can restart it, keep the default with Enter, then stop.
@@ -370,5 +420,6 @@ if __name__ == "__main__":
         home.mkdir()
         binary = build(root)
         exercise(binary, home)
+        exercise_settings(binary, home)
         exercise_worker(binary, home, options.real_minute)
         exercise_headless(binary, home)

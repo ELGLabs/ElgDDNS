@@ -1,6 +1,7 @@
 use super::{
     brand,
     pointer::{Hit, Pointer},
+    settings::Setting,
 };
 use crate::schedule::State;
 use crossterm::event::KeyCode;
@@ -23,11 +24,15 @@ impl Depth {
         if std::env::var_os("NO_COLOR").is_some_and(|s| !s.is_empty()) {
             Self::Mono
         } else {
-            match crossterm::style::available_color_count() {
-                u16::MAX => Self::Rgb,
-                256.. => Self::Indexed,
-                _ => Self::Basic,
-            }
+            Self::color()
+        }
+    }
+
+    pub fn color() -> Self {
+        match crossterm::style::available_color_count() {
+            u16::MAX => Self::Rgb,
+            256.. => Self::Indexed,
+            _ => Self::Basic,
         }
     }
 
@@ -58,14 +63,19 @@ pub struct Page<'a> {
     pub lines: &'a [String],
     pub field: Option<&'a str>,
     pub alert: bool,
-    pub footer: Footer,
+    pub controls: Controls<'a>,
 }
 
 #[derive(Default, Clone, Copy)]
-pub enum Footer {
+pub enum Controls<'a> {
     #[default]
     Shortcuts,
     Overview(Option<State>),
+    Settings {
+        selected: Setting,
+        timer: &'a str,
+        hostname: &'a str,
+    },
 }
 
 fn close_hint(state: Option<State>) -> &'static str {
@@ -92,6 +102,9 @@ pub struct Visual {
 }
 
 impl Visual {
+    pub fn in_settings(&self) -> bool {
+        self.section == "SETTINGS"
+    }
     pub fn overflow(&self) -> bool {
         self.overflow > 0
     }
@@ -200,14 +213,18 @@ impl Layout {
             1
         };
         let available = h.saturating_sub(desired + gap + 3);
-        let logo_h = brand::height(width, available, depth, fine);
-        let height = desired.min(h - logo_h - gap - 2);
+        // Center on a fixed header slot. Changing the pixel or color mode
+        // must not move a different setting under the mouse pointer.
+        let slot = brand::height(width, available, Depth::Rgb, true);
+        let height = desired.min(h - slot - gap - 2);
         let footer_gap = if h >= 30 { 3 } else { 1 };
-        // Keep the brand and shortcuts anchored during setup and requests.
-        let used = logo_h + gap + height + footer_gap + 1;
+        let used = slot + gap + height + footer_gap + 1;
         let top = area.y + h.saturating_sub(used).div_ceil(2);
-        let brand = Rect::new(x, top, width, logo_h);
-        let panel = Rect::new(x, brand.bottom() + gap, width, height);
+        let room = (top - area.y + slot).min(available);
+        let logo_h = brand::height(width, room, depth, fine);
+        let logo_y = top + slot - logo_h - slot.saturating_sub(logo_h) / 2;
+        let brand = Rect::new(x, logo_y, width, logo_h);
+        let panel = Rect::new(x, top + slot + gap, width, height);
         let footer = Rect::new(
             x,
             (panel.bottom() + footer_gap).min(area.bottom() - 1),
@@ -281,9 +298,18 @@ impl Visual {
             fine,
             tick: self.tick,
         };
-        match page.footer {
-            Footer::Shortcuts => ui.footer(self.motion),
-            Footer::Overview(state) => ui.overview_footer(state),
+        match page.controls {
+            Controls::Shortcuts => ui.footer(self.motion),
+            Controls::Overview(state) => ui.overview_footer(state),
+            Controls::Settings {
+                selected,
+                timer,
+                hostname,
+            } => {
+                ui.heading(page, 0, 0, false);
+                ui.settings(selected, timer, hostname, self);
+                return true;
+            }
         }
         let (fits, overflow) = ui.contents(page, self.scroll, busy);
         self.overflow = overflow;
@@ -302,6 +328,118 @@ struct Painter<'a> {
     tick: u32,
 }
 impl Painter<'_> {
+    fn settings(&mut self, selected: Setting, timer: &str, hostname: &str, visual: &Visual) {
+        let r = self.layout.panel;
+        let mono = self.p.depth == Depth::Mono;
+        let compact = r.width < 54;
+        let roomy = r.height >= 13;
+        let first = r.y + if roomy { 3 } else { 2 };
+        for (i, item) in Setting::ALL.into_iter().enumerate() {
+            let (key_label, label) = item.labels();
+            let value = match item {
+                Setting::Timer => timer,
+                Setting::Profile => hostname,
+                Setting::Color if mono => "Off",
+                Setting::Color => "On",
+                Setting::Motion if visual.motion => "On",
+                Setting::Motion => "Off",
+                Setting::Pixels if visual.fine => "HD",
+                Setting::Pixels => "ASCII",
+                Setting::Mouse if self.pointer.selecting => "Text",
+                Setting::Mouse => "Controls",
+            };
+            let key = item.key();
+            let active = selected == item;
+            let hover = self.pointer.hover == Some(key);
+            let gap = u16::from(roomy && i >= 2);
+            let y = first + i as u16 + gap;
+            let bounds = Rect::new(r.x, y, r.width, 1);
+            let style = match (active, hover, mono) {
+                (true, _, true) | (_, true, true) => self.base.add_modifier(Modifier::REVERSED),
+                (true, _, _) => self.base.bg(self.p.button),
+                (_, true, _) => self.base.bg(self.p.field),
+                _ => self.base,
+            };
+            fill(self.buf, bounds, style);
+            let accent = if active {
+                style
+            } else {
+                style.fg(self.p.accent)
+            };
+            let label_style = if active { bold(style) } else { style };
+            let x = r.x + if compact { 1 } else { 2 };
+            self.buf.set_string(x, y, key_label, bold(accent));
+            self.buf.set_string(x + 4, y, label, label_style);
+            let end = r.right() - if compact { 1 } else { 2 };
+            let room = (end - x - 4 - label.len() as u16 - 2) as usize;
+            let value_style = if active {
+                style
+            } else {
+                style.fg(self.p.muted)
+            };
+            if value.len() <= room {
+                self.buf
+                    .set_string(end - value.len() as u16, y, value, value_style);
+            } else {
+                // Hostnames and the timer text are ASCII. Reserve space for
+                // the ellipsis instead of clipping the setting name.
+                self.buf
+                    .set_stringn(end - room as u16, y, value, room - 3, value_style);
+                self.buf.set_string(end - 3, y, "...", value_style);
+            }
+            self.pointer.hits.push(Hit { bounds, key });
+        }
+
+        if roomy {
+            let help = if self.pointer.selecting {
+                "Text selection active. Press F2 to restore the mouse."
+            } else if mono && matches!(selected, Setting::Motion | Setting::Pixels) {
+                "Enable colors to see animation and HD pixels."
+            } else {
+                selected.help()
+            };
+            let y = first + Setting::ALL.len() as u16 + 2;
+            for (i, line) in wrap(help, r.width as usize).take(2).enumerate() {
+                self.buf
+                    .set_string(r.x, y + i as u16, line, self.base.fg(self.p.muted));
+            }
+        }
+
+        let foot = self.layout.footer;
+        let keys = if self.pointer.selecting {
+            "F2 Mouse"
+        } else {
+            "Up/Dn Move"
+        };
+        self.buf
+            .set_string(foot.x, foot.y, keys, self.base.fg(self.p.muted));
+        let enter = if selected.opens_page() {
+            "Enter Open"
+        } else {
+            "Enter Toggle"
+        };
+        let back = "Esc Back";
+        for (key, x, label) in [
+            (
+                KeyCode::Enter,
+                foot.x + (foot.width - enter.len() as u16) / 2,
+                enter,
+            ),
+            (KeyCode::Esc, foot.right() - back.len() as u16, back),
+        ] {
+            let style = if self.pointer.hover == Some(key) {
+                bold(self.base.fg(self.p.accent))
+            } else {
+                self.base.fg(self.p.muted)
+            };
+            self.buf.set_string(x, foot.y, label, style);
+            self.pointer.hits.push(Hit {
+                key,
+                bounds: Rect::new(x, foot.y, label.len() as u16, 1),
+            });
+        }
+    }
+
     fn overview_footer(&mut self, state: Option<State>) {
         let r = self.layout.footer;
         let color = match state {
@@ -465,16 +603,8 @@ impl Painter<'_> {
         let actions: &[(KeyCode, &str)] = match page.section {
             "OVERVIEW" => &[
                 (KeyCode::Char('u'), "U Sync"),
-                (KeyCode::Char('e'), "E Edit"),
-                (KeyCode::Char('s'), "S Timer"),
-                (
-                    KeyCode::Char('q'),
-                    if r.width < 40 {
-                        "Q Close"
-                    } else {
-                        "Q Close UI"
-                    },
-                ),
+                (KeyCode::Char('s'), "S Settings"),
+                (KeyCode::Char('q'), "Q Close UI"),
             ],
             "REVIEW" => &[
                 (KeyCode::Char('y'), "Y  Confirm"),
@@ -491,12 +621,12 @@ impl Painter<'_> {
         };
         let w = (r.width / actions.len() as u16).min(18);
         for (i, &(key, label)) in actions.iter().enumerate() {
-            self.button(
-                Rect::new(r.x + i as u16 * w, y, w, height),
-                key,
-                label,
-                i == 0,
-            );
+            let offset = if page.section == "OVERVIEW" {
+                i as u16 * (r.width - w) / 2
+            } else {
+                i as u16 * w
+            };
+            self.button(Rect::new(r.x + offset, y, w, height), key, label, i == 0);
         }
     }
 
@@ -637,6 +767,81 @@ fn wrap(text: &str, width: usize) -> impl Iterator<Item = &str> {
 mod tests {
     use super::*;
     #[test]
+    fn settings_and_main_actions_fit_and_have_distinct_click_targets() {
+        let mut visual = Visual::default();
+        let mut pointer = Pointer::default();
+        let hostname = "long-name.".repeat(24);
+        let timer = "Windows Task Scheduler at login / 1440 min / last check failed";
+        for (w, h) in [
+            (40, 14),
+            (41, 15),
+            (56, 19),
+            (80, 24),
+            (105, 27),
+            (128, 38),
+            (260, 72),
+            (40, 14),
+        ] {
+            let area = Rect::new(0, 0, w, h);
+            for depth in [Depth::Mono, Depth::Basic, Depth::Indexed, Depth::Rgb] {
+                let mut buf = Buffer::empty(area);
+                let mut page = Page {
+                    section: "OVERVIEW",
+                    title: "Cloudflare DNS",
+                    lines: &[],
+                    field: None,
+                    alert: false,
+                    controls: Controls::Overview(Some(State::Scheduled)),
+                };
+                visual.draw(&mut buf, area, depth, &page, false, &mut pointer);
+                let text = buf.content.iter().map(|c| c.symbol()).collect::<String>();
+                assert!(
+                    text.contains("U Sync")
+                        && text.contains("S Settings")
+                        && text.contains("Q Close UI")
+                );
+                assert!(
+                    !text.contains("E Edit")
+                        && !text.contains("S Timer")
+                        && !text.contains("F2 Select")
+                );
+                assert_eq!(pointer.hits.len(), 3);
+                page.section = "SETTINGS";
+                for selected in Setting::ALL {
+                    buf.reset();
+                    page.controls = Controls::Settings {
+                        selected,
+                        timer,
+                        hostname: &hostname,
+                    };
+                    assert!(visual.draw(&mut buf, area, depth, &page, false, &mut pointer));
+                    let text = buf.content.iter().map(|c| c.symbol()).collect::<String>();
+                    assert!(text.contains("Esc Back"));
+                    assert!(text.contains(if selected.opens_page() {
+                        "Enter Open"
+                    } else {
+                        "Enter Toggle"
+                    }));
+                    for item in Setting::ALL {
+                        assert!(text.contains(item.labels().1));
+                        assert!(pointer.hits.iter().any(|h| h.key == item.key()));
+                    }
+                    assert_eq!(pointer.hits.len(), Setting::ALL.len() + 2);
+                    for (i, hit) in pointer.hits.iter().enumerate() {
+                        assert_eq!(hit.bounds.intersection(area), hit.bounds);
+                        assert!(pointer.hits[..i].iter().all(|other| {
+                            !other.bounds.intersects(hit.bounds) && other.key != hit.key
+                        }));
+                    }
+                    if depth == Depth::Mono {
+                        assert!(text.is_ascii());
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn close_hints_distinguish_schedules_from_worker_and_error_states() {
         for (state, expected) in [
             (Some(State::Scheduled), "keeps the timer on"),
@@ -659,7 +864,7 @@ mod tests {
                     lines: &[],
                     field: None,
                     alert: false,
-                    footer: Footer::Overview(state),
+                    controls: Controls::Overview(state),
                 };
                 Visual::default().draw(&mut buf, area, Depth::Mono, &page, false, &mut pointer);
                 let text = buf.content.iter().map(|c| c.symbol()).collect::<String>();
@@ -680,7 +885,7 @@ mod tests {
             lines: &[text.into()],
             field: None,
             alert: false,
-            footer: Footer::Shortcuts,
+            controls: Controls::Shortcuts,
         };
         let ok =
             Visual::default().draw(&mut buf, area, depth, &page, false, &mut Pointer::default());
@@ -743,7 +948,7 @@ mod tests {
             lines: &[hint.into()],
             field: Some("********"),
             alert: false,
-            footer: Footer::Shortcuts,
+            controls: Controls::Shortcuts,
         };
         for (w, h) in [
             (40, 14),
@@ -798,7 +1003,7 @@ mod tests {
             lines: &[],
             field: Some(""),
             alert: false,
-            footer: Footer::Shortcuts,
+            controls: Controls::Shortcuts,
         };
         for (w, h, fine, depth) in [
             (40, 14, true, Depth::Rgb),
@@ -837,7 +1042,7 @@ mod tests {
             lines: &[],
             field: Some(""),
             alert: false,
-            footer: Footer::Shortcuts,
+            controls: Controls::Shortcuts,
         };
         for (w, h) in [(80, 24), (144, 38), (240, 80), (320, 24), (640, 200)] {
             let l = Layout::new(Rect::new(0, 0, w, h), &page, Depth::Rgb, true);
@@ -859,7 +1064,7 @@ mod tests {
                 lines: &["home.example.com".into()],
                 field: Some("home.example.com"),
                 alert: false,
-                footer: Footer::Shortcuts,
+                controls: Controls::Shortcuts,
             };
             let mut ui = Visual {
                 fine: true,
@@ -925,7 +1130,7 @@ mod tests {
             lines: &lines,
             field: None,
             alert: false,
-            footer: Footer::Shortcuts,
+            controls: Controls::Shortcuts,
         };
         for w in [60, 120] {
             let area = Rect::new(0, 0, w, 32);
@@ -957,7 +1162,7 @@ mod tests {
             lines: &["Create A 1.1.1.1 (DNS only, public)".into()],
             field: None,
             alert: true,
-            footer: Footer::Shortcuts,
+            controls: Controls::Shortcuts,
         };
         let short = Layout::new(area, &page, Depth::Rgb, true);
         assert!(short.brand.height > 1);
@@ -981,7 +1186,7 @@ mod tests {
             lines: &["home.example.com".into()],
             field: Some("abc"),
             alert: false,
-            footer: Footer::Shortcuts,
+            controls: Controls::Shortcuts,
         };
         let layout = Layout::new(area, &page, Depth::Rgb, true);
         let mut ui = Visual {
@@ -1028,7 +1233,7 @@ mod tests {
             lines: &lines,
             field: None,
             alert: false,
-            footer: Footer::Shortcuts,
+            controls: Controls::Shortcuts,
         };
         let mut buffer = Buffer::empty(area);
         visual.draw(&mut buffer, area, Depth::Rgb, &page, false, &mut pointer);

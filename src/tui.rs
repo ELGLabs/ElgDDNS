@@ -1,6 +1,7 @@
 //! Fullscreen rendering and input are isolated from CLI and scheduled runs.
 mod brand;
 mod pointer;
+mod settings;
 mod view;
 
 use crate::app::{Session, Wizard, now};
@@ -17,9 +18,10 @@ use crossterm::{
 };
 use elgddns::{http::Result, storage::Storage};
 use ratatui::{Terminal, backend::CrosstermBackend};
+use settings::Setting;
 use std::io::{self, IsTerminal};
 use std::time::{Duration, Instant};
-use view::{Depth, Footer, Page};
+use view::{Controls, Depth, Page};
 use zeroize::Zeroizing;
 
 const CANCEL: &str = "Cancelled.";
@@ -124,6 +126,20 @@ impl Screen {
                     return Ok(Wake::Paint);
                 }
                 Event::Mouse(mouse)
+                    if self.visual.in_settings()
+                        && !self.pointer.selecting
+                        && matches!(
+                            mouse.kind,
+                            MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
+                        ) =>
+                {
+                    if mouse.kind == MouseEventKind::ScrollDown {
+                        KeyCode::Down.into()
+                    } else {
+                        KeyCode::Up.into()
+                    }
+                }
+                Event::Mouse(mouse)
                     if self.visual.overflow()
                         && matches!(
                             mouse.kind,
@@ -143,13 +159,13 @@ impl Screen {
                 Event::Key(key) => key,
                 Event::Paste(_) => return Ok(Wake::Input(event)),
             };
-            if key.code == KeyCode::Esc
+            if (key.code == KeyCode::Esc && !self.visual.in_settings())
                 || (key.modifiers.contains(KeyModifiers::CONTROL)
                     && matches!(key.code, KeyCode::Char('c' | 'd')))
             {
                 return Err(CANCEL);
             }
-            if self.control(key.code)? {
+            if !self.visual.in_settings() && self.control(key.code)? {
                 return Ok(Wake::Paint);
             }
             self.pointer.reset();
@@ -185,7 +201,7 @@ impl Screen {
                     lines: &[error.to_string()],
                     field: None,
                     alert: true,
-                    footer: Footer::Shortcuts,
+                    controls: Controls::Shortcuts,
                 },
                 false,
             )?;
@@ -220,7 +236,7 @@ impl Wizard for Screen {
                     lines: &[hint.into()],
                     field: Some(field),
                     alert: false,
-                    footer: Footer::Shortcuts,
+                    controls: Controls::Shortcuts,
                 },
                 false,
             )?;
@@ -265,7 +281,7 @@ impl Wizard for Screen {
                     lines,
                     field: None,
                     alert: true,
-                    footer: Footer::Shortcuts,
+                    controls: Controls::Shortcuts,
                 },
                 false,
             )?;
@@ -327,11 +343,18 @@ impl Wizard for Screen {
                 lines: &[message.into()],
                 field: None,
                 alert: false,
-                footer: Footer::Shortcuts,
+                controls: Controls::Shortcuts,
             },
             true,
         )?;
         Ok(())
+    }
+}
+
+fn timer_info(store: &Storage) -> (Option<schedule::State>, String) {
+    match schedule::status(store) {
+        Ok(status) => (Some(status.state), status.to_string()),
+        Err(error) => (None, error.into()),
     }
 }
 
@@ -353,47 +376,63 @@ fn dashboard(
             }
         }
     }
-    let mut timer = schedule::status(store);
+    let mut menu = None;
+    let (mut timer_state, mut timer_text) = timer_info(store);
     let mut refresh = Instant::now() + Duration::from_secs(5);
     loop {
-        let mut lines = Vec::with_capacity(10);
-        lines.push(session.profile.hostname.clone());
-        // Reserve one status line so a sync does not displace the records.
-        lines.push(message.clone());
-        for target in &session.profile.targets {
-            match session.state.get(&target.id) {
-                Some(e) => {
-                    lines.push(format!("{:<5}  {}", target.family.kind(), e.ip));
-                    let mins = now().saturating_sub(e.verified) / 60;
-                    lines.push(if mins == 0 {
-                        "Last verified just now".into()
-                    } else {
-                        format!("Last verified {mins} min ago")
-                    });
+        if let Some(selected) = menu {
+            screen.present(
+                Page {
+                    section: "SETTINGS",
+                    title: "Settings",
+                    lines: &[],
+                    field: None,
+                    alert: false,
+                    controls: Controls::Settings {
+                        selected,
+                        timer: &timer_text,
+                        hostname: &session.profile.hostname,
+                    },
+                },
+                false,
+            )?;
+        } else {
+            let mut lines = Vec::with_capacity(10);
+            lines.push(session.profile.hostname.clone());
+            // Reserve one status line so a sync does not displace the records.
+            lines.push(message.clone());
+            for target in &session.profile.targets {
+                match session.state.get(&target.id) {
+                    Some(e) => {
+                        lines.push(format!("{:<5}  {}", target.family.kind(), e.ip));
+                        let mins = now().saturating_sub(e.verified) / 60;
+                        lines.push(if mins == 0 {
+                            "Last verified just now".into()
+                        } else {
+                            format!("Last verified {mins} min ago")
+                        });
+                    }
+                    None => lines.push(format!("{}   No local verification yet", target.family)),
                 }
-                None => lines.push(format!("{}   No local verification yet", target.family)),
             }
+            lines.push(format!("Vault  {}", session.protection()));
+            lines.push(format!("Timer  {timer_text}"));
+            screen.present(
+                Page {
+                    section: "OVERVIEW",
+                    title: "Cloudflare DNS",
+                    lines: &lines,
+                    field: None,
+                    alert,
+                    controls: Controls::Overview(timer_state),
+                },
+                false,
+            )?;
         }
-        lines.push(format!("Vault  {}", session.protection()));
-        lines.push(match &timer {
-            Ok(status) => format!("Timer  {status}"),
-            Err(error) => format!("Timer  {error}"),
-        });
-        screen.present(
-            Page {
-                section: "OVERVIEW",
-                title: "Cloudflare DNS",
-                lines: &lines,
-                field: None,
-                alert,
-                footer: Footer::Overview(timer.as_ref().ok().map(|s| s.state)),
-            },
-            false,
-        )?;
         let code = match screen.input(Some(refresh))? {
             Wake::Deadline => {
                 refresh = Instant::now() + Duration::from_secs(5);
-                timer = schedule::status(store);
+                (timer_state, timer_text) = timer_info(store);
                 if let Ok(state) = crate::app::read_cache(store) {
                     session.state = state;
                 }
@@ -403,23 +442,45 @@ fn dashboard(
             _ => continue,
         };
         screen.visual.top();
+        let code = if let Some(selected) = &mut menu {
+            if matches!(code, KeyCode::Esc | KeyCode::Char('q' | 'Q' | 's' | 'S')) {
+                menu = None;
+                continue;
+            }
+            let Some(action) = selected.navigate(code) else {
+                continue;
+            };
+            if screen.control(action)? {
+                continue;
+            }
+            action
+        } else {
+            code
+        };
         match code {
             KeyCode::Char('q' | 'Q') => return Ok(()),
             KeyCode::Char('f' | 'F') => {
                 screen.depth = if screen.depth == Depth::Mono {
-                    Depth::detect()
+                    Depth::color()
                 } else {
                     Depth::Mono
                 }
             }
-            KeyCode::Char('s' | 'S') => match schedule::offer(store, screen, &session) {
+            KeyCode::Char('s' | 'S') => {
+                menu = Some(Setting::default());
+                (timer_state, timer_text) = timer_info(store);
+            }
+            KeyCode::Char('t' | 'T') => match schedule::offer(store, screen, &session) {
                 Ok(note) => {
-                    timer = schedule::status(store);
+                    menu = None;
+                    (timer_state, timer_text) = timer_info(store);
                     message = note;
                     alert = false;
                 }
                 Err(CANCEL) => {}
                 Err(error) => {
+                    menu = None;
+                    (timer_state, timer_text) = timer_info(store);
                     message = error.into();
                     alert = true;
                 }
@@ -451,12 +512,15 @@ fn dashboard(
             }
             KeyCode::Char('e' | 'E') => match Session::setup(store, screen, Some(&session)) {
                 Ok(Some(new)) => {
+                    menu = None;
                     session = new;
                     message = "Settings saved.".into();
                     alert = false;
                 }
                 Ok(None) | Err(CANCEL) => {}
                 Err(error) => {
+                    menu = None;
+                    (timer_state, timer_text) = timer_info(store);
                     message = error.into();
                     alert = true;
                 }
