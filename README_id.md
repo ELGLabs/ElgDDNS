@@ -41,11 +41,13 @@ Di Windows, jalankan `.\target\release\elglabs.exe tui` dari direktori utama rep
 
 ## Ubah atau hentikan pembaruan latar belakang
 
-Buka `./elglabs tui`, tekan `S`, lalu `Y`. Masukkan interval baru, tekan `Enter` untuk mempertahankan nilai yang ditampilkan, atau ketik `0` dan konfirmasikan untuk berhenti. CLI interaktif juga menanyakan jadwal setelah sinkronisasi. Pilih `N` untuk mempertahankan pengaturan saat ini. Dalam skrip noninteraktif, secara default CLI hanya menyinkronkan satu kali.
+Buka `./elglabs tui`, tekan `S` (Settings) → `Enter` (Timer), lalu `Y`. Masukkan interval baru, tekan `Enter` untuk mempertahankan nilai yang ditampilkan, atau ketik `0` dan konfirmasikan untuk berhenti. CLI interaktif juga menanyakan jadwal setelah sinkronisasi. Pilih `N` untuk mempertahankan pengaturan saat ini. Dalam skrip noninteraktif, secara default CLI hanya menyinkronkan satu kali.
 
 **Periksa baris `Timer` sebelum keluar dari akun atau memulai ulang perangkat.** Jadwal pengguna mungkin mengharuskan Anda masuk lagi. Jika muncul `Background / … min`, jalankan kembali proses latar belakang setelah perangkat dimulai ulang. Untuk server yang harus selalu aktif, lihat [cara menjalankan saat boot](docs/en/services.md) dan [penjadwalan per sistem operasi](docs/en/operations.md#background-updates) dalam bahasa Inggris.
 
 ## Kontrol dasbor
+
+Tekan `S` untuk membuka **Settings**. Gunakan `↑` / `↓` atau `Tab` untuk berpindah, lalu tekan `Enter` untuk membuka atau mengubah opsi. Anda juga dapat mengeklik barisnya. Tekan `Esc` untuk kembali. Pengaturan tampilan dan mouse hanya berlaku selama sesi ini. Di layar ringkasan, **Q Close UI** menutup panel tanpa mengubah jadwal.
 
 Klik tombol jika terminal mendukung mouse. Menyeret kursor melintasi tombol akan membatalkan klik. Untuk menyalin teks, tekan `F2`, pilih teks seperti biasa, lalu tekan `F2` lagi untuk mengembalikan kontrol mouse ke dasbor. Beberapa terminal juga mendukung pemilihan teks sambil menahan `Shift`.
 
@@ -57,7 +59,8 @@ Klik tombol jika terminal mendukung mouse. Menyeret kursor melintasi tombol akan
 | `↑` / `↓` atau roda mouse | Gulir jika isi tidak muat di layar |
 | `U` | Periksa DNS sekarang meskipun IP ada di cache |
 | `E` | Edit pengaturan dan tinjau perubahan |
-| `S` | Aktifkan, ubah jadwal, atau hentikan pembaruan latar belakang |
+| `S` | Buka `Settings` untuk mengatur jadwal, nama host, token, tampilan, dan mouse |
+| `T` | Aktifkan, ubah jadwal, atau hentikan pembaruan latar belakang |
 | `F` | Beralih antara tampilan berwarna dan monokrom di layar ringkasan |
 | `Q` / `Esc` | Keluar dari dasbor atau batalkan tindakan saat ini |
 

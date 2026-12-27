@@ -41,11 +41,13 @@ Trên Windows, sau khi biên dịch, chạy `.\target\release\elglabs.exe tui` t
 
 ## Đổi lịch hoặc dừng chạy nền
 
-Mở `./elglabs tui`, nhấn `S` rồi chọn `Y`. Nhập chu kỳ mới hoặc nhập `0` và xác nhận để dừng. Nhấn `Enter` để giữ số phút đang hiển thị. Bản CLI cũng hỏi về lịch sau lượt đồng bộ trong terminal. Chọn `N` để giữ nguyên hiện trạng. Khi gọi từ script không tương tác, CLI mặc định chỉ đồng bộ một lần.
+Mở `./elglabs tui`, nhấn `S` (Settings) → `Enter` (Timer) rồi chọn `Y`. Nhập chu kỳ mới hoặc nhập `0` và xác nhận để dừng. Nhấn `Enter` để giữ số phút đang hiển thị. Bản CLI cũng hỏi về lịch sau lượt đồng bộ trong terminal. Chọn `N` để giữ nguyên hiện trạng. Khi gọi từ script không tương tác, CLI mặc định chỉ đồng bộ một lần.
 
 **Đóng terminal khác với đăng xuất hoặc khởi động lại.** Dòng `Timer` cho biết chế độ đang dùng. Lịch theo tài khoản có thể cần đăng nhập lại. Nếu dòng này hiện `Background / … min`, hãy bật lại sau khi khởi động máy. Với máy chủ cần chạy liên tục, xem [cách chạy từ lúc khởi động](docs/services.md). Xem thêm [trạng thái và giới hạn từng hệ điều hành](docs/operations.md#lịch-cập-nhật).
 
 ## Dùng chuột và bàn phím trong TUI
+
+Nhấn `S` để mở **Settings**. Dùng `↑` / `↓` hoặc `Tab` để chọn, rồi nhấn `Enter` để mở hoặc bật tắt một mục. Bạn cũng có thể bấm trực tiếp vào dòng đó. Nhấn `Esc` để quay lại. Tùy chỉnh hiển thị và chuột chỉ áp dụng trong phiên này. Ở màn hình tổng quan, **Q Close UI** chỉ đóng giao diện và giữ nguyên lịch đã bật.
 
 **Bấm nút để thao tác.** TUI nhận chuột ngay khi mở nếu terminal hỗ trợ. Kéo chuột qua nút sẽ hủy cú bấm. Để sao chép, nhấn `F2`, bôi đen như bình thường rồi nhấn `F2` lần nữa để trả chuột cho TUI. Một số terminal vẫn cho phép giữ `Shift` để chọn văn bản.
 
@@ -57,7 +59,8 @@ Mở `./elglabs tui`, nhấn `S` rồi chọn `Y`. Nhập chu kỳ mới hoặc 
 | `↑` / `↓` hoặc con lăn | Cuộn khi nội dung dài hơn khung |
 | `U` | Kiểm tra DNS ngay, kể cả khi IP đã có trong cache |
 | `E` | Cấu hình lại và xem trước thay đổi |
-| `S` | Bật, đổi chu kỳ hoặc dừng đồng bộ nền |
+| `S` | Mở `Settings` để chỉnh lịch, hostname, token, hiển thị và chuột |
+| `T` | Bật, đổi chu kỳ hoặc dừng đồng bộ nền |
 | `F` | Chuyển giữa màu và đơn sắc ở màn hình tổng quan |
 | `Q` / `Esc` | Thoát bảng điều khiển hoặc hủy thao tác hiện tại |
 

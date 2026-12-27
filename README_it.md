@@ -41,11 +41,13 @@ Su Windows, dopo la compilazione, esegui `.\target\release\elglabs.exe tui` dall
 
 ## Modificare o interrompere gli aggiornamenti in background
 
-Apri `./elglabs tui`, premi `S` e poi `Y`. Inserisci il nuovo intervallo, premi `Enter` per mantenere il valore visualizzato oppure digita `0` e conferma per interrompere gli aggiornamenti. Anche la CLI interattiva propone la pianificazione dopo la sincronizzazione. Scegli `N` per mantenere le impostazioni correnti. In uno script non interattivo, la CLI esegue per impostazione predefinita una sola sincronizzazione.
+Apri `./elglabs tui`, premi `S` (Settings) → `Enter` (Timer) e poi `Y`. Inserisci il nuovo intervallo, premi `Enter` per mantenere il valore visualizzato oppure digita `0` e conferma per interrompere gli aggiornamenti. Anche la CLI interattiva propone la pianificazione dopo la sincronizzazione. Scegli `N` per mantenere le impostazioni correnti. In uno script non interattivo, la CLI esegue per impostazione predefinita una sola sincronizzazione.
 
 **Controlla la riga `Timer` prima di disconnetterti o riavviare il sistema.** Le attività associate al tuo account potrebbero richiedere un nuovo accesso. Se appare `Background / … min`, riattiva il processo in background dopo il riavvio. Per i server che devono funzionare in modo continuativo, consulta le guide in inglese sull’[avvio automatico](docs/en/services.md) e sulla [pianificazione per sistema operativo](docs/en/operations.md#background-updates).
 
 ## Comandi del pannello
+
+Premi `S` per aprire **Settings**. Spostati con `↑` / `↓` o `Tab` e premi `Enter` per aprire una voce o cambiarne lo stato. Puoi anche fare clic sulla riga. Torna indietro con `Esc`. Le impostazioni dello schermo e del mouse valgono per la sessione corrente. Nella schermata principale, **Q Close UI** chiude il pannello senza modificare la pianificazione.
 
 Se il terminale supporta il mouse, puoi fare clic sui pulsanti. Il trascinamento sopra un pulsante annulla il clic. Per copiare del testo, premi `F2`, seleziona il testo come al solito e premi di nuovo `F2` per ripristinare i comandi del mouse. Alcuni terminali consentono anche di selezionare il testo tenendo premuto `Shift`.
 
@@ -57,7 +59,8 @@ Se il terminale supporta il mouse, puoi fare clic sui pulsanti. Il trascinamento
 | `↑` / `↓` o rotellina del mouse | Scorre il contenuto che supera i limiti della finestra |
 | `U` | Verifica subito il DNS anche se l’IP è nella cache |
 | `E` | Modifica le impostazioni e mostra un’anteprima |
-| `S` | Attiva, riprogramma o interrompe gli aggiornamenti in background |
+| `S` | Apri `Settings` per gestire pianificazione, nome host, token, schermo e mouse |
+| `T` | Attiva, riprogramma o interrompe gli aggiornamenti in background |
 | `F` | Alterna colore e monocromia nella schermata principale |
 | `Q` / `Esc` | Chiude il pannello o annulla l’azione corrente |
 

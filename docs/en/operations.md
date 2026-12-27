@@ -34,7 +34,7 @@ If the vault is inaccessible or you use CLI Lite, stop the schedule and move `~/
 
 ## Background updates
 
-Run `./elglabs` in a terminal or press `S` on the `./elglabs tui` dashboard. Choose `Y` to edit the schedule. Enter a whole number from 1 to 1440 for the number of minutes between IP checks. Pressing `Enter` uses 1 minute on first setup and keeps the displayed interval on later visits. To disable an existing schedule, enter `0` and confirm with `Y`. Choose `N` to leave it unchanged. Pressing `Q` to exit the dashboard leaves the schedule running.
+Run `./elglabs` in a terminal or open `./elglabs tui` and press `S` for **Settings**, then `Enter` for **Timer**. Use `T` as a direct shortcut. Choose `Y` to edit the schedule. Enter a whole number from 1 to 1440 for the number of minutes between IP checks. Pressing `Enter` uses 1 minute on first setup and keeps the displayed interval on later visits. To disable an existing schedule, enter `0` and confirm with `Y`. Choose `N` to leave it unchanged. Pressing `Q` to exit the dashboard leaves the schedule running.
 
 | Mode | After closing the terminal | After logout or reboot |
 | --- | --- | --- |

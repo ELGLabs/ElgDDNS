@@ -41,11 +41,13 @@ Sous Windows, après la compilation, exécutez `.\target\release\elglabs.exe tui
 
 ## Modifier ou arrêter les mises à jour en arrière-plan
 
-Ouvrez `./elglabs tui`, appuyez sur `S`, puis sur `Y`. Saisissez un nouvel intervalle, appuyez sur `Enter` pour conserver la valeur affichée, ou tapez `0` et confirmez pour arrêter les mises à jour. En mode interactif, la ligne de commande propose aussi de régler la planification après la synchronisation. Choisissez `N` pour conserver les réglages actuels. Dans un script non interactif, la commande ne synchronise qu’une fois par défaut.
+Ouvrez `./elglabs tui`, appuyez sur `S` (Settings) → `Enter` (Timer), puis sur `Y`. Saisissez un nouvel intervalle, appuyez sur `Enter` pour conserver la valeur affichée, ou tapez `0` et confirmez pour arrêter les mises à jour. En mode interactif, la ligne de commande propose aussi de régler la planification après la synchronisation. Choisissez `N` pour conserver les réglages actuels. Dans un script non interactif, la commande ne synchronise qu’une fois par défaut.
 
 **Consultez la ligne `Timer` avant de fermer votre session ou de redémarrer.** Les tâches liées à votre compte peuvent nécessiter une nouvelle connexion. Si la ligne indique `Background / … min`, relancez le processus en arrière-plan après le redémarrage. Pour un serveur qui doit fonctionner en continu, consultez les guides sur le [lancement au démarrage](docs/en/services.md) et la [planification selon le système](docs/en/operations.md#background-updates) en anglais.
 
 ## Utiliser le tableau de bord
+
+Appuyez sur `S` pour ouvrir **Settings**. Déplacez-vous avec `↑` / `↓` ou `Tab` et appuyez sur `Enter` pour ouvrir ou modifier une option. Vous pouvez aussi cliquer sur une ligne. Revenez avec `Esc`. Les réglages de l’affichage et de la souris ne valent que pour cette session. Dans la vue d’ensemble, **Q Close UI** ferme le tableau de bord sans modifier la planification.
 
 Cliquez sur les boutons si le terminal prend en charge la souris. Faire glisser le pointeur sur un bouton annule le clic. Pour copier du texte, appuyez sur `F2`, sélectionnez le texte comme d’habitude puis appuyez à nouveau sur `F2` pour rétablir le contrôle à la souris. Certains terminaux permettent aussi de sélectionner du texte en maintenant `Shift` enfoncée.
 
@@ -57,7 +59,8 @@ Cliquez sur les boutons si le terminal prend en charge la souris. Faire glisser 
 | `↑` / `↓` ou molette | Faire défiler le contenu qui dépasse de la fenêtre |
 | `U` | Vérifier le DNS immédiatement, même si l’IP est en cache |
 | `E` | Modifier les réglages et prévisualiser les changements |
-| `S` | Activer, reprogrammer ou arrêter les mises à jour en arrière-plan |
+| `S` | Ouvrir `Settings` pour régler la planification, le nom d’hôte, le jeton, l’affichage et la souris |
+| `T` | Activer, reprogrammer ou arrêter les mises à jour en arrière-plan |
 | `F` | Alterner entre couleur et monochrome dans la vue d’ensemble |
 | `Q` / `Esc` | Quitter le tableau de bord ou annuler l’action en cours |
 

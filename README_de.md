@@ -41,11 +41,13 @@ Unter Windows startest du das Programm nach dem Kompilieren mit `.\target\releas
 
 ## Hintergrundaktualisierungen ändern oder beenden
 
-Öffne `./elglabs tui` und drücke erst `S`, dann `Y`. Gib ein neues Intervall ein, behalte mit `Enter` den angezeigten Wert bei oder gib `0` ein und bestätige, um die Aktualisierungen zu beenden. Auch die interaktive Befehlszeile fragt nach der Synchronisierung nach dem Zeitplan. Mit `N` bleiben die Einstellungen unverändert. In einem nicht interaktiven Skript synchronisiert die CLI standardmäßig nur einmal.
+Öffne `./elglabs tui` und drücke erst `S` (Settings) → `Enter` (Timer), dann `Y`. Gib ein neues Intervall ein, behalte mit `Enter` den angezeigten Wert bei oder gib `0` ein und bestätige, um die Aktualisierungen zu beenden. Auch die interaktive Befehlszeile fragt nach der Synchronisierung nach dem Zeitplan. Mit `N` bleiben die Einstellungen unverändert. In einem nicht interaktiven Skript synchronisiert die CLI standardmäßig nur einmal.
 
 **Prüfe vor dem Abmelden oder Neustarten die Zeile `Timer`.** Bei benutzergebundenen Aufgaben musst du dich eventuell erneut anmelden. Steht dort `Background / … min`, starte den Hintergrundprozess nach einem Neustart erneut. Für Server im Dauerbetrieb findest du hier die englischen Anleitungen zum [Start beim Hochfahren](docs/en/services.md) und zur [Zeitplanung je Betriebssystem](docs/en/operations.md#background-updates).
 
 ## Dashboard bedienen
+
+Drücke `S` für **Settings**. Wähle mit `↑` / `↓` oder `Tab` eine Zeile aus und öffne oder ändere sie mit `Enter`. Du kannst auch direkt auf die Zeile klicken. Mit `Esc` gehst du zurück. Anzeige- und Mauseinstellungen gelten für die aktuelle Sitzung. In der Übersicht schließt **Q Close UI** das Dashboard, ohne den Zeitplan zu ändern.
 
 Wenn dein Terminal die Maus unterstützt, kannst du Schaltflächen anklicken. Ziehst du den Mauszeiger bei gedrückter Taste darüber, wird der Klick abgebrochen. Zum Kopieren drückst du `F2`, markierst den Text wie gewohnt und drückst erneut `F2`, um zur Maussteuerung zurückzukehren. Manche Terminals unterstützen auch die Textauswahl bei gedrückter `Shift`-Taste.
 
@@ -57,7 +59,8 @@ Wenn dein Terminal die Maus unterstützt, kannst du Schaltflächen anklicken. Zi
 | `↑` / `↓` oder Mausrad | Scrollen, wenn der Inhalt nicht ins Fenster passt |
 | `U` | DNS sofort prüfen, auch wenn die IP im Cache steht |
 | `E` | Einstellungen bearbeiten und Änderungen prüfen |
-| `S` | Hintergrundaktualisierungen aktivieren, ändern oder beenden |
+| `S` | `Settings` für Zeitplan, Hostnamen, Token, Anzeige und Maus öffnen |
+| `T` | Hintergrundaktualisierungen aktivieren, ändern oder beenden |
 | `F` | In der Übersicht zwischen Farbe und Schwarz-Weiß wechseln |
 | `Q` / `Esc` | Dashboard schließen oder aktuelle Aktion abbrechen |
 

@@ -41,11 +41,13 @@ On Windows, run `.\target\release\elglabs.exe tui` from the repository root afte
 
 ## Change or stop background updates
 
-Open `./elglabs tui`, press `S`, then `Y`. Enter a new interval, press `Enter` to keep the displayed value, or type `0` and confirm to stop. The interactive CLI also asks about scheduling after a sync. Choose `N` to leave the current settings unchanged. In a non-interactive script, the CLI syncs once by default.
+Open `./elglabs tui`, press `S` (Settings) → `Enter` (Timer), then `Y`. Enter a new interval, press `Enter` to keep the displayed value, or type `0` and confirm to stop. The interactive CLI also asks about scheduling after a sync. Choose `N` to leave the current settings unchanged. In a non-interactive script, the CLI syncs once by default.
 
 **Check the `Timer` line before logging out or rebooting.** A user schedule may require you to sign in again. If you see `Background / … min`, restart the worker after a reboot. For an always-on server, see [running at boot](docs/en/services.md) and [scheduling by operating system](docs/en/operations.md#background-updates).
 
 ## Dashboard controls
+
+Press `S` for **Settings**. Move with `↑` / `↓` or `Tab` and press `Enter` to open or toggle an item. You can also click a row. `Esc` goes back. Display and mouse changes last for this session. On the overview, **Q Close UI** leaves the existing timer unchanged.
 
 Click buttons in terminals that support mouse input. Dragging across a button cancels the click. To copy text, press `F2`, select text as usual, then press `F2` again to restore mouse control. Some terminals also support selecting text while holding `Shift`.
 
@@ -57,7 +59,8 @@ Click buttons in terminals that support mouse input. Dragging across a button ca
 | `↑` / `↓` or mouse wheel | Scroll when content overflows |
 | `U` | Check DNS now, even if the IP is cached |
 | `E` | Edit settings and preview changes |
-| `S` | Enable, reschedule or stop background updates |
+| `S` | Open `Settings` for the timer, hostname, API token, display and mouse |
+| `T` | Enable, reschedule or stop background updates |
 | `F` | Toggle color on the overview screen |
 | `Q` / `Esc` | Quit the dashboard or cancel the current action |
 

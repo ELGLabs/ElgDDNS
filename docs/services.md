@@ -1,10 +1,10 @@
 # Đồng bộ trước khi đăng nhập
 
-**Chỉ cần đóng terminal?** Chọn `S` trong TUI, xác nhận rồi nhập số phút. Xem [lịch của tài khoản và tiến trình nền](operations.md#lịch-cập-nhật). Phần dưới dành cho máy phải tự đồng bộ sau khi khởi động lại, kể cả khi chưa ai đăng nhập.
+**Chỉ cần đóng terminal?** Mở `S Settings` trong TUI rồi chọn `Timer` bằng `Enter`, xác nhận và nhập số phút. Xem [lịch của tài khoản và tiến trình nền](operations.md#lịch-cập-nhật). Phần dưới dành cho máy phải tự đồng bộ sau khi khởi động lại, kể cả khi chưa ai đăng nhập.
 
 ### Chuẩn bị
 
-1. Chọn **một** trình quản lý cho mỗi cấu hình. Tắt lịch cũ bằng `S` → `Y` → `0` → `Y` trước khi chuyển sang dịch vụ. Bản Lite cũng cho đổi lịch qua `./elglabs`. Kiểm tra và gỡ các lịch thủ công cũ nếu có.
+1. Chọn **một** trình quản lý cho mỗi cấu hình. Tắt lịch cũ bằng `S` → `Enter` → `Y` → `0` → `Enter` → `Y` trước khi chuyển sang dịch vụ. Bản Lite cũng cho đổi lịch qua `./elglabs`. Kiểm tra và gỡ các lịch thủ công cũ nếu có.
 2. Đặt binary đúng kiến trúc ở vị trí cố định. Các mẫu Unix dùng `/usr/local/bin/elglabs` thuộc quyền quản trị, trừ OpenWrt dùng `/usr/bin/elglabs`. Tài khoản chạy dịch vụ cần quyền thực thi và ghi vào thư mục dữ liệu của chính nó.
 3. Trên Linux (trừ OpenWrt), BSD và macOS, các mẫu dùng tài khoản riêng `elgddns` có thư mục nhà `/var/lib/elgddns`. Tạo tài khoản và nhóm cùng tên theo cách của hệ điều hành. Tạo thư mục nhà thuộc tài khoản này với quyền `0700`. Khởi tạo kho **một lần** trong terminal, ví dụ trên máy có `sudo`.
 

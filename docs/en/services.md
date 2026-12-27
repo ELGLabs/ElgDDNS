@@ -2,11 +2,11 @@
 
 [English README](../../README.md) · [Tiếng Việt](../services.md)
 
-**Just want to close the terminal?** Press `S` in the dashboard, confirm and enter the interval in minutes. See [user schedules and detached workers](operations.md#background-updates). This guide covers machines that need to resume syncing at boot, even before anyone signs in.
+**Just want to close the terminal?** Open `S Settings` on the dashboard. Press `Enter` on `Timer`, confirm and enter the interval in minutes. See [user schedules and detached workers](operations.md#background-updates). This guide covers machines that need to resume syncing at boot, even before anyone signs in.
 
 ## Prepare the profile
 
-1. Choose **one** scheduler per profile. Stop the old schedule with `S` → `Y` → `0` → `Y` before switching to a service. Lite users can also change the schedule with `./elglabs`. Check for any manually installed jobs and remove the old ones.
+1. Choose **one** scheduler per profile. Stop the old schedule with `S` → `Enter` → `Y` → `0` → `Enter` → `Y` before switching to a service. Lite users can also change the schedule with `./elglabs`. Check for any manually installed jobs and remove the old ones.
 2. Install the correct executable in a fixed location. The Unix examples use an administrator-owned `/usr/local/bin/elglabs`, except for OpenWrt, which uses `/usr/bin/elglabs`. The service account needs permission to execute the program and write to its own data directory.
 3. On Linux (except OpenWrt), BSD and macOS, the examples use a dedicated `elgddns` account with home directory `/var/lib/elgddns`. Create the account and a group with the same name using the tools for your OS. Make the service account the owner of the home directory and set its mode to `0700`. Initialize the vault **once** in an interactive terminal. On systems with `sudo`, run this command.
 

@@ -41,11 +41,13 @@ Windows’ta derlemeden sonra deponun kök dizininde `.\target\release\elglabs.e
 
 ## Arka plan güncellemelerini değiştirme veya durdurma
 
-`./elglabs tui` komutuyla paneli açın. Önce `S`, sonra `Y` tuşuna basın. Yeni bir aralık girin, ekrandaki değeri korumak için `Enter` tuşuna basın veya durdurmak için `0` yazıp onaylayın. Etkileşimli komut satırı da eşitlemeden sonra zamanlamayı sorar. Mevcut ayarları korumak için `N` seçeneğini kullanın. Etkileşimsiz bir betikte varsayılan olarak tek bir eşitleme yapılır.
+`./elglabs tui` komutuyla paneli açın. Önce `S` (Settings) → `Enter` (Timer), sonra `Y` tuşuna basın. Yeni bir aralık girin, ekrandaki değeri korumak için `Enter` tuşuna basın veya durdurmak için `0` yazıp onaylayın. Etkileşimli komut satırı da eşitlemeden sonra zamanlamayı sorar. Mevcut ayarları korumak için `N` seçeneğini kullanın. Etkileşimsiz bir betikte varsayılan olarak tek bir eşitleme yapılır.
 
 **Oturumu kapatmadan veya cihazı yeniden başlatmadan önce `Timer` satırına bakın.** Kullanıcı hesabına bağlı görevler için tekrar oturum açmanız gerekebilir. `Background / … min` görünüyorsa cihaz yeniden başladıktan sonra arka plan işlemini tekrar başlatın. Kesintisiz çalışması gereken sunucular için [açılışta çalıştırma](docs/en/services.md) ve [işletim sistemine göre zamanlama](docs/en/operations.md#background-updates) kılavuzlarına bakın (İngilizce).
 
 ## Paneli kullanma
+
+**Settings** menüsünü açmak için `S` tuşuna basın. `↑` / `↓` veya `Tab` ile ilerleyin. Bir öğeyi açmak ya da değiştirmek için `Enter` tuşuna basın veya satıra tıklayın. `Esc` ile geri dönün. Görüntü ve fare ayarları bu oturum için geçerlidir. Genel bakışta **Q Close UI** zamanlamayı değiştirmeden paneli kapatır.
 
 Terminaliniz fareyi destekliyorsa düğmelere tıklayabilirsiniz. Düğme üzerinde sürükleme yapmak tıklamayı iptal eder. Metin kopyalamak için `F2` tuşuna basın, metni her zamanki gibi seçin ve fare denetimini panele geri vermek için tekrar `F2` tuşuna basın. Bazı terminallerde `Shift` tuşunu basılı tutarak da metin seçebilirsiniz.
 
@@ -57,7 +59,8 @@ Terminaliniz fareyi destekliyorsa düğmelere tıklayabilirsiniz. Düğme üzeri
 | `↑` / `↓` veya fare tekerleği | Pencereye sığmayan içeriği kaydırır |
 | `U` | IP önbellekte olsa bile DNS’i hemen kontrol eder |
 | `E` | Ayarları düzenler ve değişiklikleri önizler |
-| `S` | Arka plan güncellemelerini başlatır, zamanlamayı değiştirir veya durdurur |
+| `S` | Zamanlama, ana makine adı, belirteç, görünüm ve fare için `Settings` menüsünü açar |
+| `T` | Arka plan güncellemelerini başlatır, zamanlamayı değiştirir veya durdurur |
 | `F` | Genel bakış ekranında renkli ve tek renkli görünüm arasında geçiş yapar |
 | `Q` / `Esc` | Panelden çıkar veya geçerli işlemi iptal eder |
 

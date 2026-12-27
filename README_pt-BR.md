@@ -41,11 +41,13 @@ No Windows, após compilar, execute `.\target\release\elglabs.exe tui` na raiz d
 
 ## Alterar ou interromper as atualizações em segundo plano
 
-Abra `./elglabs tui`, pressione `S` e depois `Y`. Digite o novo intervalo, pressione `Enter` para manter o valor exibido ou digite `0` e confirme para parar. A CLI interativa também pergunta sobre o agendamento após a sincronização. Escolha `N` para manter as configurações atuais. Em um script não interativo, a CLI sincroniza uma única vez por padrão.
+Abra `./elglabs tui`, pressione `S` (Settings) → `Enter` (Timer) e depois `Y`. Digite o novo intervalo, pressione `Enter` para manter o valor exibido ou digite `0` e confirme para parar. A CLI interativa também pergunta sobre o agendamento após a sincronização. Escolha `N` para manter as configurações atuais. Em um script não interativo, a CLI sincroniza uma única vez por padrão.
 
 **Confira a linha `Timer` antes de encerrar a sessão ou reiniciar o sistema.** Tarefas vinculadas à conta podem exigir que você entre novamente. Se aparecer `Background / … min`, inicie o processo em segundo plano novamente após a reinicialização. Para servidores que precisam funcionar continuamente, veja [como iniciar com o sistema](docs/en/services.md) e [como funciona o agendamento em cada sistema operacional](docs/en/operations.md#background-updates) em inglês.
 
 ## Controles do painel
+
+Pressione `S` para abrir **Settings**. Navegue com `↑` / `↓` ou `Tab` e pressione `Enter` para abrir ou alternar uma opção. Você também pode clicar na linha. Volte com `Esc`. Os ajustes de tela e mouse valem apenas para a sessão atual. Na visão geral, **Q Close UI** fecha o painel sem alterar o agendamento.
 
 Clique nos botões se o terminal aceitar o uso do mouse. Arrastar o ponteiro sobre um botão cancela o clique. Para copiar texto, pressione `F2`, selecione o texto normalmente e pressione `F2` outra vez para devolver o controle do mouse ao painel. Alguns terminais também permitem selecionar texto mantendo `Shift` pressionado.
 
@@ -57,7 +59,8 @@ Clique nos botões se o terminal aceitar o uso do mouse. Arrastar o ponteiro sob
 | `↑` / `↓` ou roda do mouse | Rolar quando o conteúdo não couber na janela |
 | `U` | Verificar o DNS agora, mesmo que o IP esteja em cache |
 | `E` | Editar as configurações e visualizar as alterações |
-| `S` | Ativar, reagendar ou interromper as atualizações em segundo plano |
+| `S` | Abrir `Settings` para ajustar o agendamento, nome do host, token, tela e mouse |
+| `T` | Ativar, reagendar ou interromper as atualizações em segundo plano |
 | `F` | Alternar entre cores e modo monocromático na visão geral |
 | `Q` / `Esc` | Sair do painel ou cancelar a ação atual |
 

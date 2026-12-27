@@ -41,11 +41,13 @@ En Windows, después de compilar, ejecuta `.\target\release\elglabs.exe tui` des
 
 ## Cambiar o detener las actualizaciones en segundo plano
 
-Abre `./elglabs tui`, pulsa `S` y después `Y`. Introduce otro intervalo, pulsa `Enter` para mantener el valor actual o escribe `0` y confirma para detener las actualizaciones. La CLI interactiva también pregunta por la programación después de sincronizar. Elige `N` para mantener la configuración. En un script no interactivo, la CLI sincroniza una sola vez de forma predeterminada.
+Abre `./elglabs tui`, pulsa `S` (Settings) → `Enter` (Timer) y después `Y`. Introduce otro intervalo, pulsa `Enter` para mantener el valor actual o escribe `0` y confirma para detener las actualizaciones. La CLI interactiva también pregunta por la programación después de sincronizar. Elige `N` para mantener la configuración. En un script no interactivo, la CLI sincroniza una sola vez de forma predeterminada.
 
 **Consulta la línea `Timer` antes de cerrar sesión o reiniciar.** Las tareas de usuario pueden requerir que vuelvas a iniciar sesión. Si aparece `Background / … min`, vuelve a iniciar el proceso en segundo plano después de reiniciar el equipo. Para servidores que deben funcionar de forma continua, consulta el [inicio automático](docs/en/services.md) y la [programación por sistema operativo](docs/en/operations.md#background-updates) en inglés.
 
 ## Controles del panel
+
+Pulsa `S` para abrir **Settings**. Desplázate con `↑` / `↓` o `Tab` y pulsa `Enter` para abrir una opción o cambiar su estado. También puedes hacer clic en una fila. Vuelve con `Esc`. Los ajustes de pantalla y ratón duran una sesión. En la vista general, **Q Close UI** cierra el panel sin alterar la programación.
 
 Si el terminal admite el ratón, puedes pulsar los botones. Arrastrar el puntero sobre un botón cancela el clic. Para copiar texto, pulsa `F2`, selecciona el texto como de costumbre y vuelve a pulsar `F2` para recuperar el control del ratón. Algunos terminales también permiten seleccionar texto manteniendo pulsada la tecla `Shift`.
 
@@ -57,7 +59,8 @@ Si el terminal admite el ratón, puedes pulsar los botones. Arrastrar el puntero
 | `↑` / `↓` o rueda del ratón | Desplazarse si el contenido no cabe en la ventana |
 | `U` | Comprobar el DNS ahora, aunque la IP esté en caché |
 | `E` | Editar la configuración y revisar los cambios |
-| `S` | Activar, reprogramar o detener las actualizaciones en segundo plano |
+| `S` | Abrir `Settings` para gestionar el horario, el nombre de host, el token, la pantalla y el ratón |
+| `T` | Activar, reprogramar o detener las actualizaciones en segundo plano |
 | `F` | Alternar entre color y monocromo en la vista general |
 | `Q` / `Esc` | Salir del panel o cancelar la acción actual |
 

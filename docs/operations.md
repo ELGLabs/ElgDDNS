@@ -32,7 +32,7 @@ Nếu không thể mở kho hoặc dùng CLI Lite, hãy dừng lịch và chuy�
 
 ### Lịch cập nhật
 
-Chạy `./elglabs` trong terminal hoặc nhấn `S` ở màn tổng quan của `./elglabs tui`. Chọn `Y` nếu muốn sửa lịch. Nhập số nguyên từ 1 đến 1440 để đặt số phút giữa hai lần kiểm tra IP. Lần đầu nhấn `Enter` dùng 1 phút, những lần sau giữ chu kỳ hiển thị. Nhập `0` khi có lịch rồi chọn `Y` để tắt. Chọn `N` giữ nguyên. Thoát TUI bằng `Q` không tắt lịch.
+Chạy `./elglabs` trong terminal hoặc mở `./elglabs tui`, nhấn `S` để vào **Settings** rồi `Enter` để chọn **Timer**. Phím `T` mở thẳng phần hẹn giờ. Chọn `Y` nếu muốn sửa lịch. Nhập số nguyên từ 1 đến 1440 để đặt số phút giữa hai lần kiểm tra IP. Lần đầu nhấn `Enter` dùng 1 phút, những lần sau giữ chu kỳ hiển thị. Nhập `0` khi có lịch rồi chọn `Y` để tắt. Chọn `N` giữ nguyên. Thoát TUI bằng `Q` không tắt lịch.
 
 | Chế độ | Sau khi đóng terminal | Sau khi đăng xuất hoặc khởi động lại |
 | --- | --- | --- |
