@@ -1,0 +1,66 @@
+# Operations and security
+
+[English README](../../README.md) · [Tiếng Việt](../operations.md)
+
+## Where is the token stored?
+
+Each OS account has its own `~/.elglabs/elgddns/` directory. On Windows, `~` refers to the user's profile directory.
+
+| File | Contents |
+| --- | --- |
+| `vault.bin` | API token, hostname, zone ID and record IDs encrypted together with XChaCha20-Poly1305 |
+| `state.json` | Plaintext cache of IP addresses, record IDs and verification times |
+| `schedule.json` | Mode, interval in minutes, timing reference and last background check status. The detached worker keeps time in RAM and writes only its first result and changes between success and failure to limit flash wear. No token |
+| `worker.lock` | Exclusive lock for the background worker or service. The file can remain after the process stops |
+| `sync.lock` | Prevents concurrent syncs. The OS releases the lock when the process exits |
+
+On Unix, the app creates private directories with mode `0700` and files with mode `0600`. If permissions are too broad, check their ownership and modes before retrying. Keep the data directory out of Git and bug reports.
+
+- **macOS** stores the key in the account's local Keychain.
+- **Windows** protects the key with the current user's DPAPI.
+- **Linux** tries TPM2 and `systemd-creds` when available. For passphrase vaults, the app tries to cache the derived key in the account's kernel keyring until expiry or reboot.
+- **Without a system key store**, ElgDDNS derives a key from the passphrase with a random salt and 600,000 rounds of PBKDF2-HMAC-SHA256. The passphrase is never written to the configuration. Use a long, unique passphrase. If you forget it, you will need to set up a new profile.
+- **Docker** uses a passphrase supplied by a separate secret mount for background runs. Anyone who can read both the secret and the volume can unlock the vault.
+
+Encryption protects a copied vault file. The running process needs the token in memory to call Cloudflare. Anyone with full control of the device or unlocked session may be able to read it. A token with DNS write access can change other records in the same zone. Use a separate token for each device.
+
+## Replace a token or recover a profile
+
+1. If you suspect a leak, [revoke or rotate the token in Cloudflare](https://developers.cloudflare.com/fundamentals/api/how-to/roll-token/) immediately.
+2. Open `./elglabs tui`, unlock the vault and press `E`. Re-enter the hostname and the new token. Review and confirm the proposed changes. Only a completed setup replaces the old vault.
+3. Press `U` to verify against Cloudflare. The scheduled task should run under the account that created the vault.
+
+If the vault is inaccessible or you use CLI Lite, stop the schedule and move `~/.elglabs/elgddns/` to a private backup location. Run `./elglabs` again to start setup. Keep the parent `~/.elglabs/` directory intact because other applications may use it.
+
+## Background updates
+
+Run `./elglabs` in a terminal or press `S` on the `./elglabs tui` dashboard. Choose `Y` to edit the schedule. Enter a whole number from 1 to 1440 for the number of minutes between IP checks. Pressing `Enter` uses 1 minute on first setup and keeps the displayed interval on later visits. To disable an existing schedule, enter `0` and confirm with `Y`. Choose `N` to leave it unchanged. Pressing `Q` to exit the dashboard leaves the schedule running.
+
+| Mode | After closing the terminal | After logout or reboot |
+| --- | --- | --- |
+| [systemd user timer](https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html) | Runs while the account's service manager is active | Requires a user session or [lingering](https://www.freedesktop.org/software/systemd/man/latest/loginctl.html). ElgDDNS never enables lingering automatically |
+| cron on Linux, OpenWrt or BSD | The cron daemon runs the program as the account that installed it | Requires a running daemon and a vault that can unlock unattended |
+| [macOS LaunchAgent](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html) | Continues while the user is signed in | Resumes at login and needs access to the Keychain |
+| [Windows Task Scheduler](https://learn.microsoft.com/en-us/windows/win32/taskschd/principal-logontype) | Continues while the user is signed in | Waits for the account that created the DPAPI vault to sign in again |
+| `Background / … min` | A detached worker keeps the key in memory and reloads profile changes | Restart the worker after a reboot or when the OS terminates the session |
+| [Service or container](services.md) | Runs under a service manager | Can start before login if automatic startup and vault access are configured |
+
+The OS scheduler runs `elglabs --scheduled` every minute. If a check is not due, the process exits before opening the vault or connecting to Cloudflare. At a 7-minute interval, a check at 10:58 makes the next one due at 11:05. Sleep, network outages or another sync can delay a check. Missed checks are not replayed in a burst. A manual check with `U` leaves the interval unchanged.
+
+For a passphrase-only worker, the parent sends the key once over a pipe. The worker holds it in memory. Neither the passphrase nor the token appears in command arguments or the schedule. On Linux, if you use the kernel keyring, reopen the app to enter your passphrase after a reboot. For operation before login or after an SSH disconnect, use a [system service](services.md).
+
+**Read the `Timer` line.** `Off` means no schedule is enabled. `Stopped` means the worker has exited. `last check failed` indicates an unsuccessful check. For an OS schedule, `overdue` means more than one interval plus 90 seconds has elapsed. The scheduler name reflects the saved configuration. Inspect the actual job with `systemctl --user status elgddns.timer`, `crontab -l`, `launchctl print "gui/$(id -u)/org.elglabs.elgddns"` or the `ELGLabs-elgddns` task in Windows Task Scheduler.
+
+**Upgrading an old 5-minute schedule.** Run the program at its original location and open the timer settings. If prompted, upgrade the old job and select an interval. If a job was edited or points to a different location, review and remove only that job before creating a new one. Keep other crontab entries intact.
+
+On OpenWrt, move `95-elgddns` out of `/etc/hotplug.d/iface/` if you also want to stop event-driven updates. Disabling a schedule or exiting the app leaves existing DNS records intact.
+
+## Troubleshooting
+
+- **Zone missing.** Check that the zone is active, the token is scoped to it and the token can read the zone.
+- **Duplicate records.** Use a dedicated DDNS hostname. Avoid overwriting a load-balanced group of records.
+- **Record ID changed.** Review the record in Cloudflare, then reconnect with `E`. Scheduled runs do not recreate deleted records.
+- **HTTPS failed.** Check the system clock, DNS, connectivity and the CA bundle for libcurl. The app ignores proxy environment variables.
+- **Updated but unreachable.** Check DNS caches, firewall rules, port forwarding and CGNAT. Public queries for a proxied record may return Cloudflare IPs.
+
+The CLI exits with `0` on success or when you decline confirmation, `1` on error and `2` for invalid arguments.

@@ -1,17 +1,21 @@
 # ElgDDNS
 
-**Giữ tên miền Cloudflare trỏ đúng IP khi nhà mạng đổi địa chỉ.** Chạy trên máy trong mạng nhà, NAS hoặc router. Lần đầu bạn nhập tên miền và API token. Khi bật cập nhật nền, bạn có thể đóng terminal. ElgDDNS mặc định kiểm tra IP mỗi phút và chỉ gửi thay đổi DNS khi cần.
+**English** · [Tiếng Việt](README_vi.md)
+
+**Keep a Cloudflare DNS record pointed at your public IP, even when your ISP changes it.** ElgDDNS is a lightweight Dynamic DNS (DDNS) client written in Rust. Run it on a computer, NAS or router on your network. Enable background updates to check the IP every minute by default, even after you close the terminal. ElgDDNS writes to DNS only when a change is needed.
 
 ```sh
-./elglabs       # Thiết lập hoặc đồng bộ qua dòng lệnh
-./elglabs tui   # Mở bảng điều khiển Ratatui
+./elglabs       # Set up or sync from the command line
+./elglabs tui   # Open the interactive Ratatui dashboard
 ```
 
-![Màn hình nhập hostname của ElgDDNS trên terminal 112×32 với đường nối chuyển động giữa hai logo](docs/tui.gif)
+![ElgDDNS hostname entry in a 112×32 terminal with an animated connection between the two logos](docs/tui.gif)
 
-### Cài từ mã nguồn
+## Build from source
 
-Cần Rust ổn định và trình biên dịch C. Dự án đã được thử với Rust 1.95 trên Linux. Trên Debian hoặc Ubuntu dùng `build-essential`, `pkg-config` và `cmake`. Với bản dùng libcurl hệ thống, cài thêm `libcurl4-openssl-dev` và `ca-certificates`. Trên macOS cần Xcode Command Line Tools.
+Use stable Rust and a C compiler. The project has been tested with Rust 1.95 on Linux. On Debian or Ubuntu, install `build-essential`, `pkg-config` and `cmake`. Builds that use the system libcurl also need `libcurl4-openssl-dev` and `ca-certificates`. On macOS, install Xcode Command Line Tools.
+
+From the repository root, run the following commands. If you plan to enable a schedule, move the executable to a permanent location before the first run.
 
 ```sh
 cargo build --release --locked
@@ -19,64 +23,64 @@ cd target/release
 ./elglabs tui
 ```
 
-Windows dùng `.\target\release\elglabs.exe tui`. Nếu muốn bật lịch, hãy chuyển binary đến vị trí cố định trước khi chạy lần đầu. Bản CLI gọn hơn có thể build bằng `cargo build --locked --release --no-default-features`.
+On Windows, run `.\target\release\elglabs.exe tui` from the repository root after building. For a smaller CLI-only build with background updates, use `cargo build --locked --release --no-default-features`.
 
-[Hướng dẫn cho OpenWrt, Docker và danh sách nền tảng](docs/platforms.md)
+[Platforms, OpenWrt and Docker](docs/en/platforms.md)
 
-### Kết nối Cloudflare
+## Connect to Cloudflare
 
-1. Chọn một tên riêng cho DDNS, ví dụ `home.example.com`. Zone chứa tên này phải hoạt động trên Cloudflare. Nếu dùng tên miền có dấu, nhập dạng Punycode.
-2. Trong [Cloudflare API Tokens](https://dash.cloudflare.com/profile/api-tokens), tạo một token cho thiết bị. Cấp **Zone Read** và **DNS Write** (hoặc **DNS Edit** trên một số giao diện). Giới hạn tài nguyên trong đúng zone. Không dùng Global API Key.
-3. Chạy một trong hai lệnh ở đầu trang. Nhập hostname rồi dán token vào trường ẩn. Chương trình tự tìm Zone ID và Record ID.
-4. Đọc địa chỉ và những thay đổi sắp áp dụng. Chỉ chọn `Y` khi đúng máy, đúng tên và đúng loại bản ghi. Nếu không có kho khóa hệ thống, tạo mật khẩu riêng dài ít nhất 12 ký tự để mã hóa token.
-5. Để đồng bộ khi đóng terminal, chọn `Y` tại **Enable background updates?**. Nhấn `Enter` để dùng 1 phút hoặc nhập số phút từ **1 đến 1440**, ví dụ `7` hay `90`. Chờ thông báo **You can close the terminal** rồi thoát.
+1. Pick a dedicated hostname such as `home.example.com` in an active Cloudflare zone. Enter internationalized domain names in Punycode.
+2. Create a separate [Cloudflare API token](https://dash.cloudflare.com/profile/api-tokens) for this device. Grant **Zone Read** and **DNS Write** (**DNS Edit** in some dashboards). Limit the token to the one zone you need. Do not use the Global API Key.
+3. Run either command at the top of this page. Enter the hostname and paste the token into the hidden field. ElgDDNS looks up the zone and record IDs automatically.
+4. Review the detected IP addresses and proposed DNS changes. Press `Y` only if the device, hostname and record types are correct. If the system has no available key store, choose a unique passphrase of at least 12 characters to encrypt the token.
+5. To keep syncing after you close the terminal, press `Y` at **Enable background updates?** Press `Enter` for the default of 1 minute, or enter a whole number from **1 to 1440** minutes, such as `7` or `90`. Wait for **You can close the terminal** before exiting.
 
-**Một cấu hình quản lý một hostname** với tối đa một bản ghi A và một AAAA. Dùng phím `E` trong TUI để đổi hostname hoặc thay token. Đổi cấu hình sẽ ngừng quản lý tên cũ và giữ nguyên bản ghi cũ trên Cloudflare.
+**Each profile manages one hostname** with at most one A record and one AAAA record. Press `E` in the dashboard to change the hostname or replace the token. When you switch hostnames, ElgDDNS stops managing the old one and leaves its Cloudflare records intact.
 
-### Đổi lịch hoặc dừng chạy nền
+## Change or stop background updates
 
-Mở `./elglabs tui`, nhấn `S` rồi chọn `Y`. Nhập chu kỳ mới hoặc nhập `0` và xác nhận để dừng. Nhấn `Enter` để giữ số phút đang hiển thị. Bản CLI cũng hỏi về lịch sau lượt đồng bộ trong terminal. Chọn `N` để giữ nguyên hiện trạng. Khi gọi từ script không tương tác, CLI mặc định chỉ đồng bộ một lần.
+Open `./elglabs tui`, press `S`, then `Y`. Enter a new interval, press `Enter` to keep the displayed value, or type `0` and confirm to stop. The interactive CLI also asks about scheduling after a sync. Choose `N` to leave the current settings unchanged. In a non-interactive script, the CLI syncs once by default.
 
-**Đóng terminal khác với đăng xuất hoặc khởi động lại.** Dòng `Timer` cho biết chế độ đang dùng. Lịch theo tài khoản có thể cần đăng nhập lại. Nếu dòng này hiện `Background / … min`, hãy bật lại sau khi khởi động máy. Với máy chủ cần chạy liên tục, xem [cách chạy từ lúc khởi động](docs/services.md). Xem thêm [trạng thái và giới hạn từng hệ điều hành](docs/operations.md#lịch-cập-nhật).
+**Check the `Timer` line before logging out or rebooting.** A user schedule may require you to sign in again. If you see `Background / … min`, restart the worker after a reboot. For an always-on server, see [running at boot](docs/en/services.md) and [scheduling by operating system](docs/en/operations.md#background-updates).
 
-### Dùng chuột và bàn phím trong TUI
+## Dashboard controls
 
-**Bấm nút để thao tác.** TUI nhận chuột ngay khi mở nếu terminal hỗ trợ. Kéo chuột qua nút sẽ hủy cú bấm. Để sao chép, nhấn `F2`, bôi đen như bình thường rồi nhấn `F2` lần nữa để trả chuột cho TUI. Một số terminal vẫn cho phép giữ `Shift` để chọn văn bản.
+Click buttons in terminals that support mouse input. Dragging across a button cancels the click. To copy text, press `F2`, select text as usual, then press `F2` again to restore mouse control. Some terminals also support selecting text while holding `Shift`.
 
-| Phím | Chức năng |
+| Key | Action |
 | --- | --- |
-| `F2` | Chuyển giữa thao tác bằng chuột và chọn văn bản |
-| `F3` | Tạm dừng hoặc bật lại chuyển động |
-| `F4` | Đổi giữa pixel mịn và ô màu ASCII khi font hiển thị sai |
-| `↑` / `↓` hoặc con lăn | Cuộn khi nội dung dài hơn khung |
-| `U` | Kiểm tra DNS ngay, kể cả khi IP đã có trong cache |
-| `E` | Cấu hình lại và xem trước thay đổi |
-| `S` | Bật, đổi chu kỳ hoặc dừng đồng bộ nền |
-| `F` | Chuyển giữa màu và đơn sắc ở màn hình tổng quan |
-| `Q` / `Esc` | Thoát bảng điều khiển hoặc hủy thao tác hiện tại |
+| `F2` | Switch between mouse controls and text selection |
+| `F3` | Pause or resume animation |
+| `F4` | Switch between detailed pixels and ASCII blocks if characters look wrong |
+| `↑` / `↓` or mouse wheel | Scroll when content overflows |
+| `U` | Check DNS now, even if the IP is cached |
+| `E` | Edit settings and preview changes |
+| `S` | Enable, reschedule or stop background updates |
+| `F` | Toggle color on the overview screen |
+| `Q` / `Esc` | Quit the dashboard or cancel the current action |
 
-**Kích thước.** Trên terminal màu hỗ trợ UTF-8, cửa sổ 80×24 hiển thị hai logo và tên in đậm. Cửa sổ rộng từ 92 cột và đủ cao sẽ hiện chữ ElgDDNS lớn. Khi thiếu chỗ, giao diện thu gọn thành một dòng tên để ưu tiên biểu mẫu. Kích thước tối thiểu là 40×14. Nếu chưa hiện đủ các thay đổi DNS, hãy phóng to cửa sổ để xác nhận.
+**Window size.** An 80×24 color terminal with UTF-8 shows both logos and a bold title. At 92 columns or more, a large ElgDDNS banner appears if there is enough height. Smaller windows use a one-line title to make room for the form. The minimum size is 40×14. Enlarge the window if you cannot see all DNS changes before confirming.
 
-**Màu và chuyển động.** TUI chọn chế độ hiển thị theo khả năng màu, loại terminal và thiết lập UTF-8. Ứng dụng không thể kiểm tra trực tiếp từng ký tự trong font. Dùng `F4` khi thấy ô vuông hoặc nét đứt. Đặt `NO_MOTION=1` để tắt hiệu ứng khi mở ứng dụng hoặc `NO_COLOR=1` để dùng đơn sắc. Với `TERM=dumb`, ứng dụng chuyển sang nhập liệu văn bản.
+**Display and motion.** ElgDDNS detects terminal type, color support and UTF-8. It cannot check every glyph in your font. Press `F4` if you see boxes or broken lines. Set `NO_MOTION=1` to start without animation or `NO_COLOR=1` for monochrome. With `TERM=dumb`, the app uses plain text prompts.
 
-Hiệu ứng chạy tối đa 8 khung hình/giây, giảm còn 4 qua SSH và 2,5 trên MIPS. Chuyển động dừng khi chọn văn bản hoặc khi terminal báo mất tiêu điểm. CLI và các lượt chạy theo lịch không vẽ giao diện.
+Animation is capped at 8 frames per second, 4 over SSH and 2.5 on MIPS. It pauses during text selection and when the terminal reports loss of focus. The CLI and scheduled checks do not draw the dashboard.
 
-### DNS thay đổi thế nào?
+## What changes in DNS?
 
-- Với bản ghi hiện có, chỉ cập nhật IP bằng [PATCH](https://developers.cloudflare.com/api/dns/records/methods/edit/). TTL và Proxy được giữ nguyên. Lần đầu chỉ nhận quản lý những loại địa chỉ hiện có và phát hiện được trên máy.
-- Với hostname mới, ứng dụng đề xuất tạo A, AAAA hoặc cả hai theo kết nối khả dụng. **Bản ghi mới dùng DNS only và công khai IP**. TTL ở chế độ Auto.
-- Khi gặp CNAME, bản ghi cùng loại bị trùng hoặc ID đã thay đổi, ứng dụng dừng thay vì đoán. Nếu một loại IP mất kết nối, loại còn lại vẫn có thể đồng bộ. Không xóa bản ghi.
-- Khi IP không đổi, các lượt chạy theo lịch bỏ qua API quản lý DNS tối đa 6 giờ. Chỉ cập nhật cache sau khi xác nhận thành công.
-- IPv4 trên OpenWrt ưu tiên địa chỉ WAN công khai duy nhất. Các trường hợp còn lại dùng HTTPS tới [Cloudflare Trace](https://developers.cloudflare.com/fundamentals/reference/cdn-cgi-endpoint/). Đây là endpoint chẩn đoán. Nếu không đọc được IP hợp lệ, ứng dụng giữ nguyên DNS của loại IP đó.
+- **Existing records.** ElgDDNS uses [PATCH](https://developers.cloudflare.com/api/dns/records/methods/edit/) to change only the IP, preserving TTL and proxy settings. Initial setup picks up only existing address families that the device can detect.
+- **New hostnames.** Depending on connectivity, ElgDDNS proposes an A record, an AAAA record or both. **New records use DNS only and expose the public IP.** TTL is set to Auto.
+- **Conflicts.** A CNAME, duplicate records of the same type or a changed record ID blocks the affected update. If one IP family loses connectivity, the other can still sync. ElgDDNS never deletes records.
+- **Unchanged IP.** Scheduled checks skip the DNS management API for up to 6 hours. The cache updates only after successful verification.
+- **IP detection.** On OpenWrt, ElgDDNS prefers a single public WAN IPv4 address when available. Otherwise it uses the [Cloudflare Trace](https://developers.cloudflare.com/fundamentals/reference/cdn-cgi-endpoint/) diagnostic endpoint over HTTPS. If detection fails, DNS stays unchanged for that address family.
 
-DDNS không mở cổng trên router hoặc vượt qua CGNAT. Khi dùng VPN hay nhiều đường mạng, hãy kiểm tra IP phát hiện được trước khi xác nhận.
+DDNS does not open router ports or bypass CGNAT. If you use a VPN or multiple uplinks, check the detected IP before confirming.
 
-### Dữ liệu và bảo mật
+## Local data and security
 
-Thư mục `~/.elglabs/elgddns/` chứa `vault.bin` cho token và cấu hình đã mã hóa, `state.json` cho IP, ID và mốc xác minh, `schedule.json` cho lịch và các file khóa để tránh chạy trùng. Token chỉ gửi tới `api.cloudflare.com` qua HTTPS. ELGLabs không vận hành máy chủ trung gian cho ứng dụng này.
+ElgDDNS stores its files in `~/.elglabs/elgddns/`. The encrypted `vault.bin` holds the token and configuration. `state.json` caches IPs, record IDs and verification times. `schedule.json` stores the schedule. Lock files prevent concurrent updates. The token goes only to `api.cloudflare.com` over HTTPS. ELGLabs runs no intermediary server.
 
-Xem [cách bảo vệ kho khóa, thay token và gỡ lịch](docs/operations.md). Nếu nghi ngờ token bị lộ, [đổi token trên Cloudflare](https://developers.cloudflare.com/fundamentals/api/how-to/roll-token/) ngay.
+See [vault protection, token replacement and schedule removal](docs/en/operations.md). If you suspect a leak, [rotate the token in Cloudflare](https://developers.cloudflare.com/fundamentals/api/how-to/roll-token/) immediately.
 
-### Giấy phép
+## License
 
-Dự án dùng [GNU GPL phiên bản 3](LICENSE), mã SPDX `GPL-3.0-only`. Khi phân phối bản sửa đổi thuộc phạm vi GPL, hãy giữ giấy phép và cung cấp mã nguồn tương ứng theo các điều khoản của GPL. [FAQ của GNU](https://www.gnu.org/licenses/gpl-faq.html#GPLRequireSourcePostedPublic) giải thích việc sử dụng riêng và phân phối lại.
+ElgDDNS is licensed under the [GNU GPL version 3](LICENSE) (`GPL-3.0-only`). When distributing a modified version covered by the GPL, keep the license and provide the corresponding source as required by its terms. The [GNU FAQ](https://www.gnu.org/licenses/gpl-faq.html#GPLRequireSourcePostedPublic) explains private use and redistribution.
