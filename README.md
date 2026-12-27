@@ -7,7 +7,7 @@
 ./elglabs tui   # Mở bảng điều khiển Ratatui
 ```
 
-![TUI elgddns trên terminal 124×36 với trái tim pixel 3D, hoàng hôn tím và bước nhập tên miền](docs/tui.gif)
+![Màn hình nhập hostname trên terminal 112×32 với logo ELGLabs, đường nối chuyển động và logo Cloudflare](docs/tui.gif)
 
 ### Cài từ mã nguồn
 
@@ -49,9 +49,9 @@ Windows dùng `.\target\release\elglabs.exe tui`. Nếu muốn bật lịch, hã
 | `F` | Chuyển giữa màu và đơn sắc ở màn hình tổng quan |
 | `Q` / `Esc` | Thoát bảng điều khiển hoặc hủy thao tác hiện tại |
 
-**Kích thước.** Từ 80×24, terminal màu có thể hiện hình cạnh biểu mẫu. Cửa sổ hẹp và cao sẽ xếp hình phía trên. Bố cục thu gọn cần tối thiểu 40×14. Nếu chưa hiện đủ các thay đổi DNS, hãy phóng to cửa sổ để xác nhận.
+**Kích thước.** Trên terminal màu hỗ trợ UTF-8, cửa sổ 80×24 hiển thị hai logo và tên in đậm. Cửa sổ rộng từ 92 cột và đủ cao sẽ hiện chữ ELGLabs lớn. Khi thiếu chỗ, giao diện thu gọn thành một dòng tên để ưu tiên biểu mẫu. Kích thước tối thiểu là 40×14. Nếu chưa hiện đủ các thay đổi DNS, hãy phóng to cửa sổ để xác nhận.
 
-**Màu và chuyển động.** TUI chọn chế độ hiển thị theo khả năng màu, loại terminal và thiết lập UTF-8. Ứng dụng không thể kiểm tra trực tiếp từng ký tự trong font. Dùng `F4` khi thấy ô vuông hoặc nét đứt. Đặt `NO_MOTION=1` để bắt đầu với cảnh tĩnh hoặc `NO_COLOR=1` để dùng đơn sắc. Với `TERM=dumb`, ứng dụng chuyển sang nhập liệu văn bản.
+**Màu và chuyển động.** TUI chọn chế độ hiển thị theo khả năng màu, loại terminal và thiết lập UTF-8. Ứng dụng không thể kiểm tra trực tiếp từng ký tự trong font. Dùng `F4` khi thấy ô vuông hoặc nét đứt. Đặt `NO_MOTION=1` để tắt hiệu ứng khi mở ứng dụng hoặc `NO_COLOR=1` để dùng đơn sắc. Với `TERM=dumb`, ứng dụng chuyển sang nhập liệu văn bản.
 
 Hiệu ứng chạy tối đa 8 khung hình/giây, giảm còn 4 qua SSH và 2,5 trên MIPS. Chuyển động dừng khi chọn văn bản hoặc khi terminal báo mất tiêu điểm. CLI và các lượt chạy theo lịch không vẽ giao diện.
 
