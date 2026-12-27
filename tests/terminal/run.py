@@ -562,6 +562,37 @@ def exercise_headless(exe, home):
     run("--scheduled")
     assert config.read_bytes() == before
     assert json.loads(record.read_text())["content"] == "8.8.8.8"
+    # Exercise the native due path with one failed record and two zones.
+    # Reusing a zone-local ID must not advance the failed record's time.
+    unlock = (b"passphrase > ", PASSWORD + b"\r")
+    yes = (b"Confirm [y/N] > ", b"y\r")
+    data = terminal(exe, home, [unlock, (MENU, b"a\r"), (b"Hostname > ", b"example.net\r"),
+                                 (b"API token > ", b"\r"), yes, DONE])
+    assert b"Older builds cannot read multiple names." in data
+    assert "last_background" not in json.loads(cache.read_text())
+    other = home / "net.json"
+    previous = json.loads(cache.read_text())["entries"][0]
+    failure = home / "fail-record.json"
+    failure.touch()
+    ip.write_text("1.1.1.1")
+    write("cron", 1, 0)
+    run("--scheduled", expected=1)
+    assert json.loads(other.read_text())["content"] == "1.1.1.1"
+    partial = json.loads(cache.read_text())
+    assert "last_background" not in partial
+    assert previous in partial["entries"] and partial["failed"] == [previous["id"]]
+    assert not json.loads(config.read_text())["success"]
+    failure.unlink()
+    write("cron", 1, 0)
+    run("--scheduled")
+    complete = json.loads(cache.read_text())
+    assert all(e["ip"] == "1.1.1.1" for e in complete["entries"])
+    assert complete["last_background"] and "failed" not in complete
+    assert json.loads(config.read_text())["success"]
+    print("Scheduled updates preserved partial successes and retried the failed zone.")
+
+    # A supervised process must read both hosts with the same passphrase.
+    ip.write_text("1.0.0.1")
     write("off", 1, None)
     env["ELGDDNS_INTERVAL_MINUTES"] = "0"
     run(expected=1)
@@ -569,7 +600,8 @@ def exercise_headless(exe, home):
     child = subprocess.Popen([exe], env=env, stdin=subprocess.DEVNULL,
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     try:
-        wait_for(lambda: json.loads(record.read_text())["content"] == "1.0.0.1", 10)
+        wait_for(lambda: all(json.loads(p.read_text())["content"] == "1.0.0.1"
+                             for p in (record, other)), 10)
         assert child.poll() is None and worker_active(profile)
         run(expected=1)
     finally:

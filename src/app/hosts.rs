@@ -43,7 +43,12 @@ fn parse_names(input: &str, existing: &[ManagedHost], replace: Option<usize>) ->
     Ok(names)
 }
 
-fn review(ui: &mut impl Wizard, drafts: &[Draft], replacing: Option<&str>) -> Result<bool> {
+fn review(
+    ui: &mut impl Wizard,
+    drafts: &[Draft],
+    replacing: Option<&str>,
+    upgrading: bool,
+) -> Result<bool> {
     let count = drafts.len();
     for (i, draft) in drafts.iter().enumerate() {
         let mut lines = vec![format!("Host   {}", draft.host.as_str())];
@@ -61,6 +66,12 @@ fn review(ui: &mut impl Wizard, drafts: &[Draft], replacing: Option<&str>) -> Re
             lines.push(format!(
                 "Stop syncing {old}. Its DNS records stay in place."
             ));
+        }
+        if upgrading && i + 1 == count {
+            lines.push(
+                "Older builds cannot read multiple names. Update your timer or worker first."
+                    .into(),
+            );
         }
         let title = if count == 1 {
             "Apply DNS and encrypt settings?".into()
@@ -135,7 +146,8 @@ fn connect(
         let draft = ui.working(&message, || Draft::inspect(&api, host, &lookup))?;
         drafts.push(draft);
     }
-    Ok(review(ui, &drafts, replacing)?.then_some((drafts, token)))
+    let upgrading = existing.len() == 1 && replace.is_none();
+    Ok(review(ui, &drafts, replacing, upgrading)?.then_some((drafts, token)))
 }
 
 impl Session {

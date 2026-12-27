@@ -223,6 +223,12 @@ impl Wizard for Screen {
     fn ask(&mut self, label: &'static str, hint: &str, input: Input) -> Result<Zeroizing<String>> {
         let secret = input.hidden();
         let optional = matches!(input, Input::OptionalText | Input::OptionalSecret);
+        // Allow a full batch of 253-byte names with trailing dots and separators.
+        let limit = if matches!(input, Input::Text) {
+            elgddns::vault::MAX_HOSTS * 256
+        } else {
+            1024
+        };
         let mut value = Zeroizing::new(String::with_capacity(1024));
         loop {
             let field = if secret && !value.is_empty() {
@@ -256,7 +262,7 @@ impl Wizard for Screen {
                         value.pop();
                     }
                     KeyCode::Char(ch) if !ch.is_control() && (secret || ch.is_ascii()) => {
-                        if value.len() + ch.len_utf8() > 1024 {
+                        if value.len() + ch.len_utf8() > limit {
                             return Err("Input is too long.");
                         }
                         value.push(ch);
@@ -268,7 +274,7 @@ impl Wizard for Screen {
                     let part = data.trim_end_matches(['\n', '\r']);
                     if part.chars().any(char::is_control)
                         || (!secret && !part.is_ascii())
-                        || value.len() + part.len() > 1024
+                        || value.len() + part.len() > limit
                     {
                         return Err("Paste one line. Use Punycode for international domain names.");
                     }
