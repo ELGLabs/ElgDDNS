@@ -1,6 +1,6 @@
 //! One authenticated file pairs the API token with the selected record IDs.
 //! The public header is authenticated as additional data. A raw key is never
-//! serialized. Each write uses a new random 192-bit nonce.
+//! persisted. Each write uses a new random 192-bit nonce.
 use crate::http::{Result, Token};
 use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,
@@ -182,6 +182,50 @@ impl Key {
             }
             _ => recover(&header)?,
         };
+        Self::decrypt(header, nonce, ciphertext, secret)
+    }
+
+    /// The parent owns both ends of the anonymous pipe at creation. Only
+    /// send to the newly spawned copy of this application, never to a file.
+    pub fn send_to_worker(&self, mut pipe: std::process::ChildStdin) -> Result<()> {
+        use std::io::Write;
+        pipe.write_all(self.secret.as_ref()).map_err(|_| STORE)
+    }
+
+    /// The worker receives a fixed-size key, never the vault passphrase.
+    /// A successful authenticated decrypt is required before signalling ready.
+    pub fn open_for_worker<T: DeserializeOwned>(
+        bytes: &[u8],
+        mut pipe: impl std::io::Read,
+    ) -> Result<(Self, Token, T)> {
+        let mut secret = Secret::default();
+        pipe.read_exact(secret.as_mut()).map_err(|_| STORE)?;
+        let Vault {
+            header,
+            nonce,
+            ciphertext,
+        } = serde_json::from_slice(bytes).map_err(|_| INVALID)?;
+        Self::decrypt(header, nonce, ciphertext, secret)
+    }
+
+    pub fn reopen<T: DeserializeOwned>(&self, bytes: &[u8]) -> Result<(Self, Token, T)> {
+        let Vault {
+            header,
+            nonce,
+            ciphertext,
+        } = serde_json::from_slice(bytes).map_err(|_| INVALID)?;
+        Self::decrypt(header, nonce, ciphertext, self.secret.clone())
+    }
+
+    fn decrypt<T: DeserializeOwned>(
+        header: Header,
+        nonce: [u8; 24],
+        ciphertext: Vec<u8>,
+        secret: Secret,
+    ) -> Result<(Self, Token, T)> {
+        if header.version != 1 {
+            return Err(INVALID);
+        }
         let aad = serde_json::to_vec(&header).map_err(|_| INVALID)?;
         let cipher = XChaCha20Poly1305::new((&*secret).into());
         let clear = Zeroizing::new(
@@ -272,6 +316,15 @@ mod tests {
         let (_, read, host) = Key::open::<String>(&data, ask).unwrap();
         assert_eq!(read.bytes(), token.bytes());
         assert_eq!(host, "home.example.com");
+        let (worker, _, _) = Key::open_for_worker::<String>(&data, &key.secret[..]).unwrap();
+        let changed = key.seal(&token, &"work.example.com").unwrap();
+        assert_eq!(
+            worker.reopen::<String>(&changed).unwrap().2,
+            "work.example.com"
+        );
+        for invalid in [&[0u8; 31][..], &[0u8; 32][..]] {
+            assert!(Key::open_for_worker::<String>(&data, invalid).is_err());
+        }
         assert!(Key::open::<String>(&data, || Ok(Zeroizing::new("wrong".into()))).is_err());
         let mut corrupted = serde_json::from_slice::<Vault>(&data).unwrap();
         corrupted.ciphertext[1] ^= 1;
