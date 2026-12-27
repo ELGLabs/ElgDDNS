@@ -1,6 +1,8 @@
 [package]
 name = "elgddns"
-version = "0.1.0"
+version = "0.0.1"
+description = "Lightweight Cloudflare Dynamic DNS client with a CLI and a Ratatui dashboard"
+repository = "https://github.com/ELGLabs/ElgDDNS"
 license = "GPL-3.0-only"
 edition = "2024"
 publish = false
