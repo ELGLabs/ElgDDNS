@@ -51,7 +51,7 @@ def build(directory):
     return target / "release/elglabs"
 
 
-def terminal(exe, home, steps, tui=False, expected=0):
+def terminal(exe, home, steps, tui=False, expected=0, hangup=False):
     pid, fd = pty.fork()
     if pid == 0:
         fcntl.ioctl(1, termios.TIOCSWINSZ, struct.pack("HHHH", HEIGHT, WIDTH, 0, 0))
@@ -75,6 +75,21 @@ def terminal(exe, home, steps, tui=False, expected=0):
                 assert chunk, "Unexpected terminal exit"
                 data += chunk
             os.write(fd, answer)
+        if hangup:
+            # Close the PTY master while the dashboard is still in the
+            # foreground. A normal Q would instead restore the terminal.
+            os.close(fd)
+            fd = None
+            until = time.monotonic() + 5
+            while time.monotonic() < until:
+                done, code = os.waitpid(pid, os.WNOHANG)
+                if done:
+                    status = code
+                    assert os.waitstatus_to_exitcode(status) in (-signal.SIGHUP, 1)
+                    assert TOKEN not in data and PASSWORD not in data
+                    return data
+                time.sleep(0.05)
+            raise RuntimeError("The foreground process survived the hangup")
         while True:
             if not select.select([fd], [], [], 15)[0]:
                 raise RuntimeError("Timed out waiting for exit")
@@ -96,7 +111,8 @@ def terminal(exe, home, steps, tui=False, expected=0):
             except ProcessLookupError:
                 pass
             os.waitpid(pid, 0)
-        os.close(fd)
+        if fd is not None:
+            os.close(fd)
 
 
 def final_screen(data):
@@ -305,8 +321,18 @@ def exercise_worker(exe, home, real_minute):
         assert b"Invalid." in data and plan()["minutes"] == 1440
         terminal(exe, home, [unlock, yes, (minutes, b"1\r")])
         assert plan()["minutes"] == 1 and worker_active(profile)
+        terminal(exe, home, [unlock, yes, (minutes, b"0\r"), yes])
+        wait_for(lambda: not worker_active(profile), 6)
+        # Restart from the dashboard and close its window without pressing Q.
+        terminal(exe, home, [
+            (b"Vault passphrase", PASSWORD + b"\r"),
+            (b"OVERVIEW", b"sy\r"),
+            (b"OVERVIEW", b""),
+        ], tui=True, hangup=True)
+        assert plan()["minutes"] == 1 and worker_active(profile)
         if real_minute:
             # No terminal is running while the fake WAN address changes.
+            assert json.loads(record.read_text())["content"] != "1.1.1.1"
             (home / "ip").write_text("1.1.1.1")
             wait_for(lambda: plan()["success"] is True, 75)
             assert json.loads(record.read_text())["content"] == "1.1.1.1"
