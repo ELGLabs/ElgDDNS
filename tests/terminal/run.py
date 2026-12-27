@@ -1,5 +1,6 @@
 """Exercise the Rust CLI and TUI offline in a disposable source tree."""
 
+import argparse
 import fcntl
 import json
 import os
@@ -182,12 +183,162 @@ def exercise(exe, home):
     assert data.index(b"WORKING") < data.index(b"HD pixels") < data.index(b"Verified")
     assert b"\x1b[?1004l" in data and b"\x1b[?2004l" in data
     assert b"\x1b[?1049l" in data
+    (home / "slow").unlink()
+    assert not (profile / "schedule.json").exists()
     print("Offline CLI and TUI scenarios passed.")
 
 
+def worker_active(profile):
+    with (profile / "worker.lock").open("r+") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+        return False
+
+
+def exercise_headless(exe, home):
+    # Exercise the exact commands used by the scheduler and the service.
+    # Everything here, including the passphrase file, lives under a tempdir.
+    profile = home / ".elglabs" / "elgddns"
+    config = profile / "schedule.json"
+    record = home / "record.json"
+    ip = home / "ip"
+    secret = home / "service-secret"
+    secret.write_bytes(PASSWORD)
+    secret.chmod(0o600)
+    env = {
+        "HOME": str(home),
+        "ELGDDNS_SERVICE": "1",
+        "ELGDDNS_PASSPHRASE_FILE": str(secret),
+        "ELGDDNS_INTERVAL_MINUTES": "7",
+    }
+
+    def run(*args, expected=0):
+        result = subprocess.run([exe, *args], env=env, stdin=subprocess.DEVNULL,
+                                capture_output=True, timeout=10)
+        assert result.returncode == expected, result.stderr
+        assert PASSWORD not in result.stdout + result.stderr
+        assert TOKEN not in result.stdout + result.stderr
+        assert b"Confirm" not in result.stdout
+        return result
+
+    def write(mode, minutes, last):
+        config.write_text(json.dumps(dict(mode=mode, minutes=minutes, last_attempt=last)))
+        config.chmod(0o600)
+
+    ip.write_text("8.8.8.8")
+    for mode in ("off", "worker"):
+        write(mode, 1, 0)
+        run("--scheduled")
+        assert json.loads(record.read_text())["content"] != "8.8.8.8"
+    write("cron", 0, 0)
+    run("--scheduled", expected=1)
+    write("cron", 90, 0)
+    run(expected=1)  # A supervisor must not duplicate an existing timer.
+    secret.chmod(0o644)
+    run("--scheduled", expected=1)
+    assert not json.loads(config.read_text())["success"]
+    secret.chmod(0o600)
+    write("cron", 90, 0)
+    run("--scheduled")
+    assert json.loads(config.read_text())["success"]
+    assert json.loads(record.read_text())["content"] == "8.8.8.8"
+    ip.write_text("1.0.0.1")
+    before = config.read_bytes()
+    run("--scheduled")
+    assert config.read_bytes() == before
+    assert json.loads(record.read_text())["content"] == "8.8.8.8"
+    write("off", 1, None)
+    env["ELGDDNS_INTERVAL_MINUTES"] = "0"
+    run(expected=1)
+    env["ELGDDNS_INTERVAL_MINUTES"] = "1"
+    child = subprocess.Popen([exe], env=env, stdin=subprocess.DEVNULL,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    try:
+        wait_for(lambda: json.loads(record.read_text())["content"] == "1.0.0.1", 10)
+        assert child.poll() is None and worker_active(profile)
+        run(expected=1)
+    finally:
+        child.terminate()
+        out, err = child.communicate(timeout=5)
+    assert PASSWORD not in out + err and TOKEN not in out + err
+    assert not worker_active(profile)
+    print("Unattended timer and service scenarios passed.")
+
+
+def wait_for(condition, timeout):
+    until = time.monotonic() + timeout
+    while not condition():
+        if time.monotonic() >= until:
+            raise AssertionError("Timed out waiting for background update")
+        time.sleep(0.2)
+
+
+def exercise_worker(exe, home, real_minute):
+    # The fixture disables every native key store. Do not install OS jobs.
+    profile = home / ".elglabs" / "elgddns"
+    path = profile / "schedule.json"
+    record = home / "record.json"
+    yes = (b"Confirm [y/N] > ", b"y\r")
+    no = (yes[0], b"n\r")
+    unlock = (b"passphrase > ", PASSWORD + b"\r")
+    minutes = b"Interval in minutes > "
+    plan = lambda: json.loads(path.read_text())
+    try:
+        # S opens the timer. Select a custom interval and exit the TUI.
+        data = terminal(exe, home, [
+            (b"Vault passphrase", PASSWORD + b"\r"),
+            (b"OVERVIEW", b"sy7\rq"),
+        ], tui=True)
+        assert "Background / 7 min" in final_screen(data)
+        assert plan()["minutes"] == 7 and plan()["mode"] == "worker"
+        assert worker_active(profile)
+        terminal(exe, home, [unlock, yes, (minutes, b"0\r"), no])
+        assert plan()["minutes"] == 7 and worker_active(profile)
+        # Reject invalid intervals and exercise the upper and lower limits.
+        data = terminal(exe, home, [
+            unlock, yes, (minutes, b"1441\r"), (minutes, b"1440\r")
+        ])
+        assert b"Invalid." in data and plan()["minutes"] == 1440
+        terminal(exe, home, [unlock, yes, (minutes, b"1\r")])
+        assert plan()["minutes"] == 1 and worker_active(profile)
+        if real_minute:
+            # No terminal is running while the fake WAN address changes.
+            (home / "ip").write_text("1.1.1.1")
+            wait_for(lambda: plan()["success"] is True, 75)
+            assert json.loads(record.read_text())["content"] == "1.1.1.1"
+        for item in profile.iterdir():
+            assert TOKEN not in item.read_bytes() and PASSWORD not in item.read_bytes()
+        terminal(exe, home, [
+            (b"Vault passphrase", PASSWORD + b"\r"),
+            (b"OVERVIEW", b"sy0\ryq"),
+        ], tui=True)
+        assert plan()["mode"] == "off"
+        wait_for(lambda: not worker_active(profile), 6)
+        # Now the CLI can restart it, keep the default with Enter, then stop.
+        terminal(exe, home, [unlock, yes, (minutes, b"\r")])
+        assert worker_active(profile) and plan()["minutes"] == 1
+        terminal(exe, home, [unlock, yes, (minutes, b"0\r"), yes])
+        wait_for(lambda: not worker_active(profile), 6)
+        assert plan()["mode"] == "off"
+        print("Closed-terminal, interval and stop checks passed.")
+    finally:
+        if path.exists() and worker_active(profile):
+            # A failed assertion must not leave a test process behind.
+            path.write_text(json.dumps({"mode": "off", "minutes": 1}))
+            wait_for(lambda: not worker_active(profile), 6)
+
+
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--real-minute", action="store_true", help="Wait for one complete offline sync cycle")
+    options = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         home = root / "home"
         home.mkdir()
-        exercise(build(root), home)
+        binary = build(root)
+        exercise(binary, home)
+        exercise_worker(binary, home, options.real_minute)
+        exercise_headless(binary, home)
