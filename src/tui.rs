@@ -349,34 +349,33 @@ fn dashboard(
     }
     loop {
         let mut lines = Vec::with_capacity(10);
-        if !message.is_empty() {
-            lines.push(message.clone());
-        }
         lines.push(session.profile.hostname.clone());
+        // Reserve one status line so a sync does not displace the records.
+        lines.push(message.clone());
         for target in &session.profile.targets {
             match session.state.get(&target.id) {
                 Some(e) => {
                     lines.push(format!("{:<5}  {}", target.family.kind(), e.ip));
                     let mins = now().saturating_sub(e.verified) / 60;
-                    lines.push(format!("Last verified {mins} min ago"));
+                    lines.push(if mins == 0 {
+                        "Last verified just now".into()
+                    } else {
+                        format!("Last verified {mins} min ago")
+                    });
                 }
                 None => lines.push(format!("{}   No local verification yet", target.family)),
             }
         }
         lines.push(format!("Vault  {}", session.protection()));
         if deadline.is_some() {
-            lines.push("Auto  Every 5 min in this window".into());
+            lines.push("Timer  Every 5 min in this window".into());
         } else if !session.unattended {
-            lines.push("S  Start automatic updates".into());
+            lines.push("Timer  Press S for automatic updates".into());
         }
         screen.present(
             Page {
                 section: "OVERVIEW",
-                title: if alert {
-                    "Needs attention"
-                } else {
-                    "Cloudflare DNS"
-                },
+                title: "Cloudflare DNS",
                 lines: &lines,
                 field: None,
                 alert,

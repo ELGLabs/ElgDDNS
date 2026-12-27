@@ -153,25 +153,22 @@ struct Layout {
 impl Layout {
     fn new(area: Rect, page: &Page<'_>, depth: Depth, fine: bool) -> Self {
         let (w, h) = (area.width, area.height);
-        let width = if w >= 92 && fine && depth != Depth::Mono {
+        let width = if w >= 92 {
             (w - 4).min((w / 2 + 28).clamp(90, 98))
         } else {
             (w - 4).min((w / 2 + 22).clamp(58, 84))
         };
         let x = area.x + (w - width) / 2;
-        let rows = page
-            .lines
-            .iter()
-            .map(|line| wrap(line, width as usize).count())
-            .sum::<usize>();
-        let desired = match page.section {
-            "CONNECT" if h >= 26 => 15,
-            "CONNECT" => 13,
-            "OVERVIEW" if h >= 30 => 20,
-            "OVERVIEW" => 15,
-            "WORKING" => 10,
-            _ => (rows + 9).clamp(12, h as usize) as u16,
-        };
+        let standard = if h >= 26 { 15 } else { 13 };
+        let mut desired = standard;
+        if page.section == "REVIEW" {
+            let rows = page
+                .lines
+                .iter()
+                .map(|line| wrap(line, width as usize).count())
+                .sum::<usize>();
+            desired = standard.max((rows + 9).min(h as usize) as u16);
+        }
         // Two rows for the footer and a small margin above the brand.
         let gap = if h >= 34 {
             3
@@ -184,6 +181,7 @@ impl Layout {
         let logo_h = brand::height(width, available, depth, fine);
         let height = desired.min(h - logo_h - gap - 2);
         let footer_gap = if h >= 30 { 3 } else { 1 };
+        // Keep the brand and shortcuts anchored during setup and requests.
         let used = logo_h + gap + height + footer_gap + 1;
         let top = area.y + h.saturating_sub(used).div_ceil(2);
         let brand = Rect::new(x, top, width, logo_h);
@@ -324,14 +322,17 @@ impl Painter<'_> {
             "Cloudflare API token" => "02 / 03",
             "Apply DNS and encrypt settings?" => "03 / 03",
             "Vault passphrase" | "Repeat passphrase" => "VAULT",
+            _ if page.section == "OVERVIEW" && page.alert => "ATTENTION",
+            _ if page.section == "OVERVIEW" && self.layout.brand.height == 4 => "Cloudflare",
             _ => "",
         };
-        self.buf
-            .set_string(r.x, r.y, "Dynamic DNS", bold(self.base));
+        let head = if r.width < 46 { "DDNS" } else { "Dynamic DNS" };
+        let split = r.x + head.len() as u16 + 2;
+        self.buf.set_string(r.x, r.y, head, bold(self.base));
         let muted = self.base.fg(p.muted);
-        self.buf.set_string(r.x + 13, r.y, "/", muted);
+        self.buf.set_string(split, r.y, "/", muted);
         self.buf
-            .set_string(r.x + 16, r.y, page.section, bold(self.base.fg(p.accent)));
+            .set_string(split + 3, r.y, page.section, bold(self.base.fg(p.accent)));
         let scroll_text;
         let label = if overflow > 0 {
             scroll_text = format!("Up/Dn {}/{}", scroll + 1, overflow + 1);
@@ -341,7 +342,12 @@ impl Painter<'_> {
         };
         if !label.is_empty() {
             let x = r.right() - label.len() as u16;
-            self.buf.set_string(x, r.y, label, muted);
+            let style = if page.alert && page.section == "OVERVIEW" {
+                bold(self.base.fg(p.warning))
+            } else {
+                muted
+            };
+            self.buf.set_string(x, r.y, label, style);
         }
         let span = match tag {
             "01 / 03" => r.width / 3,
@@ -442,16 +448,20 @@ impl Painter<'_> {
         let r = self.layout.panel;
         let p = &self.p;
         let roomy = r.height >= 13;
-        let button_h = if r.height >= 15 && (page.section != "OVERVIEW" || r.height >= 18) {
-            3
-        } else {
-            1
-        };
+        let button_h = if r.height >= 15 { 3 } else { 1 };
         let button_y = r.bottom() - button_h;
         let title_y = r.y + if r.height >= 11 { 3 } else { 2 };
-        let mut y = title_y + if roomy { 2 } else { 1 };
+        let overview = page.section == "OVERVIEW";
+        let mut y = title_y
+            + if overview {
+                0
+            } else if roomy {
+                2
+            } else {
+                1
+            };
         let field_h = if roomy { 3 } else { 1 };
-        let field_y = button_y - field_h - if r.height >= 10 { 1 } else { 0 };
+        let field_y = button_y - field_h - 1;
         let last = if page.field.is_some() {
             field_y
         } else if busy {
@@ -465,19 +475,23 @@ impl Painter<'_> {
         } else {
             self.base
         };
-        self.buf.set_stringn(
-            r.x,
-            title_y,
-            page.title,
-            r.width as usize,
-            bold(title_style),
-        );
-        let overview = page.section == "OVERVIEW";
+        if !overview {
+            self.buf.set_stringn(
+                r.x,
+                title_y,
+                page.title,
+                r.width as usize,
+                bold(title_style),
+            );
+        }
         let mut rows = Vec::with_capacity(page.lines.len() + 3);
-        for (index, line) in page.lines.iter().enumerate() {
+        let mut lines = page.lines.iter().enumerate().peekable();
+        while let Some((index, line)) = lines.next() {
             let record = line.starts_with("A      ") || line.starts_with("AAAA   ");
             let style = if overview && index == 0 {
-                bold(title_style)
+                bold(self.base)
+            } else if overview && index == 1 {
+                self.base.fg(if page.alert { p.warning } else { p.accent })
             } else if overview && record {
                 bold(self.base.fg(p.record))
             } else if page.section == "REVIEW" && index == 0 {
@@ -485,17 +499,38 @@ impl Painter<'_> {
             } else {
                 self.base.fg(p.muted)
             };
-            if overview && (record || line.starts_with("Vault  ")) && r.height >= 16 {
-                rows.push(("", style));
+            if overview && r.height >= 13 && (line.starts_with("Vault  ") || (record && index == 2))
+            {
+                rows.push(("", style, None));
+            }
+            // Keep each IP and its verification time together when there
+            // is room. On narrow terminals the timestamp gets its own row.
+            if overview
+                && record
+                && let Some((_, stamp)) = lines.peek()
+                && stamp.starts_with("Last verified ")
+                && line.len() + stamp.len() + 3 <= usize::from(r.width)
+            {
+                rows.push((line.as_str(), style, Some(stamp.as_str())));
+                lines.next();
+                continue;
             }
             for chunk in wrap(line, r.width as usize) {
-                rows.push((chunk, style));
+                rows.push((chunk, style, None));
             }
         }
         let overflow = rows.len().saturating_sub(capacity);
         let offset = scroll.min(overflow);
-        for (chunk, style) in rows.into_iter().skip(offset).take(capacity) {
+        for (chunk, style, stamp) in rows.into_iter().skip(offset).take(capacity) {
             self.buf.set_stringn(r.x, y, chunk, r.width as usize, style);
+            if let Some(stamp) = stamp {
+                self.buf.set_string(
+                    r.right() - stamp.len() as u16,
+                    y,
+                    stamp,
+                    self.base.fg(p.muted),
+                );
+            }
             y += 1;
         }
         if let Some(field) = page.field {
@@ -715,6 +750,103 @@ mod tests {
             assert_eq!(l.panel.x, l.footer.x);
             assert!(l.brand.bottom() < l.panel.y && l.panel.bottom() < l.footer.y);
             assert!(l.panel.width <= 98 && l.footer.y < h);
+        }
+    }
+
+    #[test]
+    fn switching_pages_preserves_the_header_footer_and_primary_action() {
+        for (w, h) in [(40, 14), (80, 24), (105, 27), (124, 36), (220, 60)] {
+            let area = Rect::new(0, 0, w, h);
+            let mut page = Page {
+                section: "CONNECT",
+                title: "Hostname",
+                lines: &["home.example.com".into()],
+                field: Some("home.example.com"),
+                alert: false,
+            };
+            let mut ui = Visual {
+                fine: true,
+                ..Visual::default()
+            };
+            let mut pointer = Pointer::default();
+            let mut buf = Buffer::empty(area);
+            let layout = Layout::new(area, &page, Depth::Rgb, true);
+            ui.draw(&mut buf, area, Depth::Rgb, &page, false, &mut pointer);
+            let next = pointer
+                .hits
+                .iter()
+                .find(|hit| hit.key == KeyCode::Enter)
+                .unwrap()
+                .bounds;
+            page.field = None;
+            for section in ["WORKING", "REVIEW", "ATTENTION", "OVERVIEW"] {
+                page.section = section;
+                let current = Layout::new(area, &page, Depth::Rgb, true);
+                assert_eq!(layout.brand, current.brand);
+                assert_eq!(layout.footer, current.footer);
+                buf.reset();
+                ui.draw(
+                    &mut buf,
+                    area,
+                    Depth::Rgb,
+                    &page,
+                    section == "WORKING",
+                    &mut pointer,
+                );
+                if section == "WORKING" {
+                    assert!(
+                        pointer
+                            .hits
+                            .iter()
+                            .all(|hit| matches!(hit.key, KeyCode::F(_)))
+                    );
+                } else {
+                    let action = pointer
+                        .hits
+                        .iter()
+                        .find(|hit| !matches!(hit.key, KeyCode::F(_)))
+                        .unwrap();
+                    assert_eq!(next.y, action.bounds.y);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn verification_times_wrap_without_obscuring_the_address() {
+        let ip = "AAAA   2001:db8:1234:abcd:1234:abcd:1234:abcd";
+        let stamp = "Last verified just now";
+        let lines = [
+            "home.example.com".into(),
+            "AAAA  Verified".into(),
+            ip.into(),
+            stamp.into(),
+        ];
+        let page = Page {
+            section: "OVERVIEW",
+            title: "Cloudflare DNS",
+            lines: &lines,
+            field: None,
+            alert: false,
+        };
+        for w in [60, 120] {
+            let area = Rect::new(0, 0, w, 32);
+            let mut buf = Buffer::empty(area);
+            assert!(Visual::default().draw(
+                &mut buf,
+                area,
+                Depth::Rgb,
+                &page,
+                false,
+                &mut Pointer::default()
+            ));
+            let rows = buf
+                .content
+                .chunks(w.into())
+                .map(|row| row.iter().map(|c| c.symbol()).collect::<String>())
+                .collect::<Vec<_>>();
+            let index = rows.iter().position(|r| r.contains(ip)).unwrap();
+            assert!(rows[index + usize::from(w == 60)].contains(stamp));
         }
     }
 

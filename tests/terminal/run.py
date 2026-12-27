@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import pty
+import re
 import select
 import shutil
 import signal
@@ -17,6 +18,7 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 TOKEN = b"fixture_testing_local_only"
 PASSWORD = b"a-local-passphrase"
+WIDTH, HEIGHT = 105, 27
 
 
 def build(directory):
@@ -51,7 +53,7 @@ def build(directory):
 def terminal(exe, home, steps, tui=False, expected=0):
     pid, fd = pty.fork()
     if pid == 0:
-        fcntl.ioctl(1, termios.TIOCSWINSZ, struct.pack("HHHH", 27, 105, 0, 0))
+        fcntl.ioctl(1, termios.TIOCSWINSZ, struct.pack("HHHH", HEIGHT, WIDTH, 0, 0))
         env = {
             "HOME": str(home), "TERM": "xterm-256color",
             "COLORTERM": "truecolor", "LC_ALL": "C.UTF-8",
@@ -94,6 +96,24 @@ def terminal(exe, home, steps, tui=False, expected=0):
                 pass
             os.waitpid(pid, 0)
         os.close(fd)
+
+
+def final_screen(data):
+    """Replay Ratatui's absolute positions and single-column text in this PTY."""
+    cells = [" "] * (WIDTH * HEIGHT)
+    position = 0
+    output = data.split(b"\x1b[?1049l", 1)[0].decode()
+    for match in re.finditer(r"\x1b\[([0-9;?]*)([a-zA-Z])|([^\x1b]+)", output):
+        params, command, run = match.groups()
+        if command == "H":
+            row, col = map(int, params.split(";"))
+            position = (row - 1) * WIDTH + col - 1
+        elif run:
+            cells[position:position + len(run)] = run
+            position += len(run)
+        else:
+            assert command in ("m", "h", "l"), f"Unexpected CSI {command}"
+    return "\n".join("".join(cells[i:i + WIDTH]) for i in range(0, len(cells), WIDTH))
 
 
 def exercise(exe, home):
@@ -154,7 +174,9 @@ def exercise(exe, home):
         (b"Animate", b"\x1bOS"),  # F4
         (b"Verified", b"q"),
     ], tui=True)
-    assert b"home.example." in data and b"1.0.0.1" in data and b"Last verified" in data
+    screen = final_screen(data)
+    assert "home.example.com" in screen and "1.0.0.1" in screen
+    assert "Last verified" in screen and "A  Verified" in screen
     assert data.count(b"\x1b[?1006h") == 2
     assert data.count(b"\x1b[?1006l") == 2
     assert data.index(b"WORKING") < data.index(b"HD pixels") < data.index(b"Verified")
