@@ -8,7 +8,7 @@ Mỗi tài khoản hệ điều hành có thư mục riêng `~/.elglabs/elgddns/
 | --- | --- |
 | `vault.bin` | API token, hostname, Zone ID, danh sách ID bản ghi, được mã hóa cùng nhau bằng XChaCha20-Poly1305 |
 | `state.json` | IP, ID và mốc xác minh gần nhất, lưu dạng rõ để làm cache |
-| `schedule.json` | Chế độ, chu kỳ phút, thời điểm tính lịch và kết quả lượt kiểm tra nền gần nhất. Không chứa token |
+| `schedule.json` | Chế độ, chu kỳ phút, mốc tính lịch và trạng thái lần kiểm tra nền gần nhất. Tiến trình `Background` tính giờ trong RAM, chỉ ghi kết quả đầu tiên và khi chuyển giữa thành công và thất bại để giảm ghi lên bộ nhớ flash. Không chứa token |
 | `worker.lock` | Khóa riêng cho tiến trình nền hoặc dịch vụ. File vẫn có thể tồn tại sau khi dừng |
 | `sync.lock` | File khóa đồng bộ. Hệ điều hành nhả khóa khi tiến trình thoát |
 
@@ -47,7 +47,7 @@ Lịch hệ điều hành gọi `elglabs --scheduled` mỗi phút. Nếu chưa �
 
 Khi chỉ dùng mật khẩu, tiến trình riêng nhận khóa qua đường ống một lần rồi giữ trong RAM. Không có mật khẩu hoặc token trong tham số lệnh hay lịch. Sau khi khởi động lại máy Linux sử dụng kernel keyring, mở ứng dụng để nhập lại mật khẩu. Nếu cần tiếp tục sau khi ngắt SSH hoặc khi chưa đăng nhập, dùng [dịch vụ hệ thống](services.md).
 
-**Kiểm tra trạng thái** ở dòng `Timer`. `Off` là chưa bật, `Stopped` là tiến trình đã thoát. `last check failed` cho biết lượt kiểm tra trước bị lỗi. `overdue` cho biết đã trễ hơn chu kỳ cộng 90 giây. Tên bộ lập lịch phản ánh cấu hình đã lưu. Để kiểm tra dịch vụ thực tế, dùng `systemctl --user status elgddns.timer`, `crontab -l`, `launchctl print "gui/$(id -u)/org.elglabs.elgddns"` hoặc xem `ELGLabs-elgddns` trong Task Scheduler.
+**Kiểm tra trạng thái** ở dòng `Timer`. `Off` là chưa bật, `Stopped` là tiến trình đã thoát. `last check failed` cho biết lượt kiểm tra trước bị lỗi. Với lịch hệ điều hành, `overdue` cho biết đã trễ hơn chu kỳ cộng 90 giây. Tên bộ lập lịch phản ánh cấu hình đã lưu. Để kiểm tra dịch vụ thực tế, dùng `systemctl --user status elgddns.timer`, `crontab -l`, `launchctl print "gui/$(id -u)/org.elglabs.elgddns"` hoặc xem `ELGLabs-elgddns` trong Task Scheduler.
 
 **Khi nâng cấp từ lịch 5 phút** hãy chạy chương trình ở đúng vị trí cũ và mở phần lịch. Nếu ứng dụng nhận ra lịch cũ, chọn nâng cấp rồi nhập chu kỳ mong muốn. Khi gặp lịch đã sửa hoặc trỏ sang đường dẫn khác, kiểm tra và gỡ mục cũ trước khi tạo lịch mới. Không xóa toàn bộ crontab.
 

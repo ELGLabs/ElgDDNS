@@ -78,19 +78,14 @@ pub fn service_interval() -> Result<Minutes> {
     }
 }
 
-fn record(
-    mut plan: Plan,
-    lock: &Guard<'_>,
-    started: u64,
-    result: &Result<Vec<Outcome>>,
-) -> Result<()> {
-    plan.last_attempt = Some(started);
-    plan.success = Some(
-        result
-            .as_ref()
-            .is_ok_and(|items| !items.is_empty() && items.iter().all(|x| x.result.is_ok())),
-    );
-    plan.save(lock)
+fn record(plan: Plan, lock: &Guard<'_>, started: u64, result: &Result<Vec<Outcome>>) -> Result<()> {
+    let success = result
+        .as_ref()
+        .is_ok_and(|items| !items.is_empty() && items.iter().all(|x| x.result.is_ok()));
+    if let Some(next) = plan.after_check(started, success) {
+        next.save(lock)?;
+    }
+    Ok(())
 }
 
 /// Called once a minute by the OS. Do not touch the vault or network between

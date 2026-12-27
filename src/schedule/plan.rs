@@ -117,6 +117,20 @@ impl Plan {
         )
     }
 
+    // A native one-shot needs a durable deadline between invocations. Our
+    // long-lived worker already tracks time in RAM, so only write its first
+    // result and state transitions, especially on routers with flash storage.
+    pub fn after_check(self, started: u64, success: bool) -> Option<Self> {
+        if self.mode == Mode::Worker && self.success == Some(success) {
+            return None;
+        }
+        Some(Self {
+            last_attempt: Some(started),
+            success: Some(success),
+            ..self
+        })
+    }
+
     // Compare whole minute slots, so successive cron invocations a second
     // apart from the nominal time cannot accidentally skip a full interval.
     pub fn due(self, at: u64) -> bool {
@@ -138,9 +152,10 @@ impl Plan {
         };
         if self.success == Some(false) {
             text.push_str(" / last check failed");
-        } else if self
-            .last_attempt
-            .is_some_and(|t| now().saturating_sub(t) > interval.duration().as_secs() + 90)
+        } else if self.mode.native()
+            && self
+                .last_attempt
+                .is_some_and(|t| now().saturating_sub(t) > interval.duration().as_secs() + 90)
         {
             text.push_str(" / overdue");
         }
@@ -151,6 +166,32 @@ impl Plan {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_short_lived_jobs_persist_identical_results() {
+        let worker = Plan {
+            mode: Mode::Worker,
+            ..Plan::default()
+        };
+        let ok = worker.after_check(60, true).unwrap();
+        assert!(ok.after_check(120, true).is_none());
+        let failed = ok.after_check(180, false).unwrap();
+        assert!(failed.after_check(240, false).is_none());
+        let recovered = failed.after_check(300, true).unwrap();
+        assert_eq!(recovered.success, Some(true));
+        let store_dir = tempfile::tempdir().unwrap();
+        let store = Storage::under(store_dir.path()).unwrap();
+        let _lease = store.worker_lease().unwrap().unwrap();
+        assert_eq!(recovered.status(&store).unwrap(), "Background / 1 min");
+        for mode in [Mode::Systemd, Mode::Cron, Mode::Launchd, Mode::Windows] {
+            let native = Plan { mode, ..recovered };
+            let next = native.after_check(360, true).unwrap();
+            assert_eq!(next.last_attempt, Some(360));
+            assert!(!next.due(361));
+            assert!(next.due(420));
+            assert!(next.status(&store).unwrap().ends_with("overdue"));
+        }
+    }
+
     #[test]
     fn intervals_are_bounded_and_round_trip() {
         for n in ["1", " 7 ", "60", "90", "1440"] {
