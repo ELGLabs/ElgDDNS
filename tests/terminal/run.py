@@ -18,6 +18,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[2]
 TOKEN = b"fixture_testing_local_only"
+OTHER_TOKEN = b"fixture_second_account_only"
 PASSWORD = b"a-local-passphrase"
 WIDTH, HEIGHT = 105, 27
 MENU = b"Settings [A/E/R/T or Enter] > "
@@ -102,7 +103,7 @@ def terminal(exe, home, steps, tui=False, expected=0, hangup=False):
                 if done:
                     status = code
                     assert os.waitstatus_to_exitcode(status) in (-signal.SIGHUP, 1)
-                    assert TOKEN not in data and PASSWORD not in data
+                    assert all(secret not in data for secret in (TOKEN, OTHER_TOKEN, PASSWORD))
                     return data
                 time.sleep(0.05)
             raise RuntimeError("The foreground process survived the hangup")
@@ -118,7 +119,7 @@ def terminal(exe, home, steps, tui=False, expected=0, hangup=False):
             data += chunk
         _, status = os.waitpid(pid, 0)
         assert os.waitstatus_to_exitcode(status) == expected
-        assert TOKEN not in data and PASSWORD not in data
+        assert all(secret not in data for secret in (TOKEN, OTHER_TOKEN, PASSWORD))
         return data
     finally:
         if status is None:
@@ -181,7 +182,7 @@ def exercise(exe, home):
     data = terminal(exe, home, initial + [yes, unlock, unlock, no])
     assert b"synchronized" in data
     for item in profile.iterdir():
-        assert TOKEN not in item.read_bytes() and PASSWORD not in item.read_bytes()
+        assert all(value not in item.read_bytes() for value in (TOKEN, OTHER_TOKEN, PASSWORD))
     assert json.loads(record.read_text())["content"] == "1.1.1.1"
 
     stamp = (profile / "state.json").stat().st_mtime_ns
@@ -220,6 +221,184 @@ def exercise(exe, home):
     (home / "slow").unlink()
     assert not (profile / "schedule.json").exists()
     print("Offline CLI and TUI scenarios passed.")
+
+
+def exercise_names(exe, home):
+    home.mkdir()
+    ip = home / "ip"
+    ip.write_text("1.1.1.1")
+    lookups = home / "lookups"
+    profile = home / ".elglabs" / "elgddns"
+    vault = profile / "vault.bin"
+    cache = profile / "state.json"
+    files = [home / name for name in ("record.json", "apex.json", "net.json")]
+    yes = (b"Confirm [y/N] > ", b"y\r")
+    no = (yes[0], b"n\r")
+    unlock = (b"passphrase > ", PASSWORD + b"\r")
+    add = (MENU, b"a\r")
+    remove = (MENU, b"r\r")
+    edit = (MENU, b"e\r")
+    number = b"Number > "
+    hostname = b"Hostname > "
+    token = b"API token > "
+    initial = [(hostname, b"Home.example.com., example.com, example.net\r"), (token, TOKEN + b"\r")]
+
+    # Cancel at the last preview. No preceding name should be applied.
+    data = terminal(exe, home, initial + [yes, yes, no])
+    assert b"Apply all 3" in data and not vault.exists()
+    assert not any(p.exists() for p in files)
+    assert lookups.read_text().splitlines() == ["A", "AAAA"]
+    # An approved batch may fail after a successful remote write.
+    # Retry safely by adopting the previously created record.
+    partial = home / "reject-apex.json"
+    partial.touch()
+    data = terminal(exe, home, initial + [yes, yes, yes, unlock, unlock], expected=1)
+    assert b"Some names were applied" in data and not vault.exists()
+    assert files[0].exists() and not files[1].exists() and not files[2].exists()
+    partial.unlink()
+    lookups.write_text("")
+    terminal(exe, home, initial + [yes, yes, yes, unlock, unlock, no])
+    assert lookups.read_text().splitlines() == ["A", "AAAA"]
+    assert all(json.loads(p.read_text())["content"] == "1.1.1.1" for p in files)
+    assert len(json.loads(cache.read_text())["entries"]) == 3
+    before = vault.read_bytes()
+    assert json.loads(before)["header"]["version"] == 2
+
+    # A failed write must keep the original collection intact.
+    reject = home / "reject-nas.json"
+    reject.touch()
+    data = terminal(exe, home, [unlock, add, (hostname, b"nas.example.com\r"),
+                                 (token, b"\r"), yes], expected=1)
+    assert b"Simulated Cloudflare write failure." in data
+    assert not (home / "nas.json").exists() and vault.read_bytes() == before
+    reject.unlink()
+
+    # Both duplicates and inaccessible zones leave the old collection intact.
+    data = terminal(exe, home, [unlock, add, (hostname, b"HOME.EXAMPLE.COM.\r")], expected=1)
+    assert b"Duplicate hostname" in data and token not in data
+    data = terminal(exe, home, [unlock, add, (hostname, b"vpn.example.org\r"),
+                                 (token, b"\r")], expected=1)
+    assert b"Zone not found" in data and vault.read_bytes() == before
+
+    # A second token belongs to a different account. Every transport call
+    # in the fixture asserts the expected credential, record and zone.
+    terminal(exe, home, [unlock, add, (hostname, b"vpn.example.org\r"),
+                         (token, OTHER_TOKEN + b"\r"), yes, DONE])
+    files.append(home / "vpn.json")
+    ip.write_text("8.8.4.4")
+    lookups.write_text("")
+    failure = home / "fail-apex.json"
+    failure.touch()
+    data = terminal(exe, home, [unlock, DONE], expected=1)
+    assert lookups.read_text() == "A\n"
+    assert b"example.com  A  Simulated Cloudflare failure" in data
+    assert data.count(b"Updated") == 3
+    assert [json.loads(p.read_text())["content"] for p in files] == [
+        "8.8.4.4", "1.1.1.1", "8.8.4.4", "8.8.4.4"
+    ]
+    assert len(json.loads(cache.read_text())["failed"]) == 1
+    failure.unlink()
+    data = terminal(exe, home, [unlock, DONE])
+    assert data.count(b"Updated") == 1 and data.count(b"Unchanged") == 3
+    assert "failed" not in json.loads(cache.read_text())
+    for item in profile.iterdir():
+        for value in (TOKEN, OTHER_TOKEN, PASSWORD, b"example."):
+            assert value not in item.read_bytes()
+
+    # A token-only change can leave the name untouched. Editing and removing
+    # another name never deletes records or writes through an old session.
+    terminal(exe, home, [unlock, edit, (number, b"4\r"), (hostname, b"\r"),
+                         (token, OTHER_TOKEN + b"\r"), yes, DONE])
+    before = vault.read_bytes()
+    terminal(exe, home, [unlock, remove, (number, b"2\r"), no, DONE])
+    assert vault.read_bytes() == before
+    terminal(exe, home, [unlock, edit, (number, b"2\r"), (hostname, b"nas.example.com\r"),
+                         (token, b"\r"), yes, DONE])
+    assert files[1].exists() and (home / "nas.json").exists()
+
+    def concurrent_edit():
+        terminal(exe, home, [unlock, remove, (number, b"4\r"), yes, DONE])
+
+    data = terminal(exe, home, [unlock, (MENU, concurrent_edit), (b"", b"r\r"),
+                                 (number, b"1\r"), yes], expected=1)
+    assert b"Settings changed" in data
+    assert len(json.loads(cache.read_text())["entries"]) == 3
+    assert files[3].exists()
+    for n in (3, 2):
+        terminal(exe, home, [unlock, remove, (number, f"{n}\r".encode()), yes, DONE])
+    assert json.loads(vault.read_bytes())["header"]["version"] == 1
+    assert len(json.loads(cache.read_text())["entries"]) == 1
+    assert b"Keep one hostname" in terminal(exe, home, [unlock, remove], expected=1)
+    print("Multiple zones, token isolation, partial failure, edit and local removal passed.")
+
+
+def exercise_names_tui(exe, home):
+    home.mkdir()
+    (home / "ip").write_text("1.1.1.1")
+    profile = home / ".elglabs" / "elgddns"
+    unlock = (b"Vault passphrase", PASSWORD + b"\r")
+    data = terminal(exe, home, [
+        ("01 / 03", b"\x1b[200~home.example.com, example.net\x1b[201~\r"),
+        ("Cloudflare API token", TOKEN + b"\r"),
+        ("Review 1/2", b"y"),
+        ("Apply all 2", b"y"),
+        ("Vault passphrase", PASSWORD + b"\r"), ("Repeat passphrase", PASSWORD + b"\r"),
+        ("Enable background updates?", b"n"),
+        ("[1/2", b"\x1b[C"),
+        ("[2/2", b"\x1b[D"),
+        ("[1/2", b"se"),
+        ("Enter View", b"a"),
+        ("01 / 03", b"nas.example.com\r"),
+        ("Enter reuses the token for home.example.com", b"\r"),
+        ("Apply DNS and encrypt settings?", b"y"),
+        ("Settings saved.", b"q"),
+    ], tui=True)
+    screen = final_screen(data)
+    assert "nas.example.com" in screen and "[3/3" in screen
+    assert "DNS verified" in screen
+    assert (home / "nas.json").exists()
+
+    def click(col, row):
+        return f"\x1b[<0;{col};{row}M\x1b[<0;{col};{row}m".encode()
+
+    # Select a different host, then edit just its name and reuse its token.
+    data = terminal(exe, home, [
+        unlock, (b"OVERVIEW", b"e"), ("Enter View", click(32, 13)),
+        ("2 / 3", click(51, 22)),
+        ("Enter keeps example.net", b"example.com\r"),
+        ("Cloudflare API token", b"\r"),
+        ("Stop syncing example.net", b"y"),
+        ("Settings saved.", b"q"),
+    ], tui=True)
+    assert "example.com   [2/3" in final_screen(data)
+    assert (home / "net.json").exists() and (home / "apex.json").exists()
+    # A manual run jumps to the failed name and still updates the last.
+    failure = home / "fail-apex.json"
+    failure.touch()
+    (home / "ip").write_text("1.0.0.1")
+    data = terminal(exe, home, [
+        unlock, (b"OVERVIEW", b"u"),
+        ("Simulated Cloudflare failure.", b"e"),
+        ("Failed", b"\x03"),
+    ], tui=True)
+    screen = final_screen(data)
+    assert any("example.com" in line and "Failed" in line for line in screen.splitlines())
+    assert json.loads((home / "nas.json").read_text())["content"] == "1.0.0.1"
+    failure.unlink()
+    # Cancelling removal returns to the same selection. Confirming it
+    # drops the local binding only and leaves the old record untouched.
+    data = terminal(exe, home, [
+        unlock, (b"OVERVIEW", b"e"), ("Enter View", b"\x1b[B"),
+        ("2 / 3", b"r"), ("Stop syncing this hostname?", b"n"),
+        ("Enter View", click(91, 22)), ("Stop syncing this hostname?", b"y"),
+        ("Settings saved.", b"e"), ("Enter View", b"\x1b[A"),
+        ("1 / 2", b"\r"), ("[1/2", b"q"),
+    ], tui=True)
+    assert "home.example.com" in final_screen(data)
+    assert json.loads((home / "apex.json").read_text())["content"] == "1.1.1.1"
+    assert len(json.loads((profile / "state.json").read_text())["entries"]) == 2
+    assert "failed" not in json.loads((profile / "state.json").read_text())
+    print("Dashboard batch review, name selection, mouse, failed sync and removal passed.")
 
 
 def exercise_settings(exe, home):
@@ -451,23 +630,36 @@ def exercise_worker(exe, home, real_minute):
         ], tui=True, hangup=True)
         assert plan()["minutes"] == 1 and worker_active(profile)
         if real_minute:
+            # The running worker must reload a newly expanded vault and use
+            # the right token for each zone, with no timer restart.
+            terminal(exe, home, [unlock, (MENU, b"a\r"),
+                                  (b"Hostname > ", b"example.net\r"),
+                                  (b"API token > ", b"\r"), yes,
+                                  (MENU, b"a\r"), (b"Hostname > ", b"vpn.example.org\r"),
+                                  (b"API token > ", OTHER_TOKEN + b"\r"), yes, DONE])
+            records = [record, home / "net.json", home / "vpn.json"]
+            assert worker_active(profile)
+            (home / "lookups").write_text("")
             # No terminal is running while the fake WAN address changes.
             assert json.loads(record.read_text())["content"] != "1.1.1.1"
             (home / "ip").write_text("1.1.1.1")
             wait_for(lambda: plan()["success"] is True, 75)
-            assert json.loads(record.read_text())["content"] == "1.1.1.1"
+            assert all(json.loads(p.read_text())["content"] == "1.1.1.1" for p in records)
+            assert (home / "lookups").read_text() == "A\n"
             # Stay on the same WAN address for another cycle with the UI
             # closed. Both timestamps must advance without another PATCH.
             def cache():
                 return json.loads((profile / "state.json").read_text())
             initial = cache()
-            stamp = record.stat().st_mtime_ns
+            stamps = [p.stat().st_mtime_ns for p in records]
             wait_for(lambda: cache()["last_background"] > initial["last_background"], 75)
             second = cache()
             elapsed = second["last_background"] - initial["last_background"]
             assert 55 <= elapsed <= 75, elapsed
-            assert second["entries"][0]["verified"] > initial["entries"][0]["verified"]
-            assert record.stat().st_mtime_ns == stamp
+            assert len(initial["entries"]) == len(second["entries"]) == 3
+            assert all(e["verified"] > initial["last_background"] for e in second["entries"])
+            assert [p.stat().st_mtime_ns for p in records] == stamps
+            assert (home / "lookups").read_text() == "A\nA\n"
             data = terminal(exe, home, [
                 (b"Vault passphrase", PASSWORD + b"\r"),
                 (b"OVERVIEW", b"q"),
@@ -475,9 +667,11 @@ def exercise_worker(exe, home, real_minute):
             screen = final_screen(data)
             assert "Last auto sync" in screen and "DNS verified" in screen
             assert worker_active(profile)
-            print(f"Stable IP verified again after {elapsed}s without a DNS write.")
+            print(f"Three zones verified again after {elapsed}s without a DNS write.")
+            terminal(exe, home, [unlock, (MENU, b"r\r"), (b"Number > ", b"3\r"), yes,
+                                 (MENU, b"r\r"), (b"Number > ", b"2\r"), yes, DONE])
         for item in profile.iterdir():
-            assert TOKEN not in item.read_bytes() and PASSWORD not in item.read_bytes()
+            assert all(value not in item.read_bytes() for value in (TOKEN, OTHER_TOKEN, PASSWORD))
         data = terminal(exe, home, [
             (b"Vault passphrase", PASSWORD + b"\r"),
             (b"OVERVIEW", b"sty0\ry"),
@@ -511,6 +705,8 @@ if __name__ == "__main__":
         home.mkdir()
         binary = build(root)
         exercise(binary, home)
+        exercise_names(binary, root / 'names')
+        exercise_names_tui(binary, root / 'names-tui')
         exercise_settings(binary, home)
         exercise_worker(binary, home, options.real_minute)
         exercise_headless(binary, home)
