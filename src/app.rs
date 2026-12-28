@@ -28,6 +28,20 @@ impl Input {
     }
 }
 
+pub fn pasted_line(data: &str, remaining: usize) -> Result<&str> {
+    let line = data
+        .strip_suffix("\r\n")
+        .or_else(|| data.strip_suffix(['\n', '\r']))
+        .unwrap_or(data);
+    if line.is_empty() || line.chars().any(char::is_control) {
+        return Err("Paste one non-empty line.");
+    }
+    if line.len() > remaining {
+        return Err("Input too long.");
+    }
+    Ok(line)
+}
+
 pub trait Wizard {
     fn ask(&mut self, label: &'static str, hint: &str, input: Input) -> Result<Zeroizing<String>>;
     fn unlock(&mut self) -> Result<Zeroizing<String>> {
@@ -232,4 +246,17 @@ impl Session {
         }
         Ok(results)
     }
+}
+
+#[cfg(test)]
+#[test]
+fn clipboard_accepts_one_complete_line_within_the_remaining_limit() {
+    for suffix in ["", "\n", "\r", "\r\n"] {
+        let text = format!("sample{suffix}");
+        assert_eq!(pasted_line(&text, 6), Ok("sample"));
+    }
+    for input in ["", "\n", "x\n\n", "a\nb", "a\tb", "a\0b", "toolong"] {
+        assert!(pasted_line(input, 6).is_err());
+    }
+    assert_eq!(pasted_line("  abc ", 6), Ok("  abc "));
 }

@@ -1,7 +1,7 @@
-use crate::app::{CANCEL, HostAction, Input, Session, SyncKind, Wizard};
+use crate::app::{CANCEL, HostAction, Input, Session, SyncKind, Wizard, pasted_line};
 use crossterm::{
     event::{self, Event, KeyCode, KeyEventKind, KeyModifiers},
-    terminal,
+    execute, terminal,
 };
 use elgddns::{http::Result, storage::Storage};
 use std::io::{self, IsTerminal, Write};
@@ -20,7 +20,10 @@ impl Wizard for Console {
         }
         println!("{hint}");
         if input.hidden() {
-            return hidden(label).map_err(|_| "Hidden input cancelled or unavailable.");
+            return hidden(label).map_err(|e| match e.kind() {
+                io::ErrorKind::InvalidInput => "Paste one non-empty line of at most 1024 bytes.",
+                _ => "Hidden input cancelled or unavailable.",
+            });
         }
         print!("{label} > ");
         io::stdout().flush().map_err(|_| TERMINAL)?;
@@ -220,22 +223,39 @@ pub fn run(storage: &Storage) -> Result<()> {
 }
 
 fn hidden(label: &str) -> io::Result<Zeroizing<String>> {
-    struct Restore;
+    struct Restore {
+        bracketed: bool,
+    }
     impl Drop for Restore {
         fn drop(&mut self) {
+            if self.bracketed {
+                let _ = execute!(io::stdout(), event::DisableBracketedPaste);
+            }
             let _ = terminal::disable_raw_mode();
             let _ = writeln!(io::stdout());
         }
     }
     // Disable echo before the prompt is visible, including on immediate paste.
     terminal::enable_raw_mode()?;
-    let _restore = Restore;
+    let mut restore = Restore { bracketed: false };
+    if !matches!(std::env::var("TERM").as_deref(), Ok("dumb" | "")) {
+        // Older consoles only send key events. Keep plain input available.
+        restore.bracketed = execute!(io::stdout(), event::EnableBracketedPaste).is_ok();
+    }
     write!(io::stdout(), "{label} > ")?;
     io::stdout().flush()?;
     let mut input = Zeroizing::new(String::with_capacity(1024));
     loop {
-        let Event::Key(key) = event::read()? else {
-            continue;
+        let key = match event::read()? {
+            Event::Key(key) => key,
+            Event::Paste(data) => {
+                let data = Zeroizing::new(data);
+                let line = pasted_line(&data, 1024 - input.len())
+                    .map_err(|_| io::ErrorKind::InvalidInput)?;
+                input.push_str(line);
+                continue;
+            }
+            _ => continue,
         };
         if key.kind == KeyEventKind::Release {
             continue;

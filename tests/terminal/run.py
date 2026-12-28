@@ -285,8 +285,21 @@ def exercise_names(exe, home):
 
     # A second token belongs to a different account. Every transport call
     # in the fixture asserts the expected credential, record and zone.
-    terminal(exe, home, [unlock, add, (hostname, b"vpn.example.org\r"),
-                         (token, OTHER_TOKEN + b"\r"), yes, DONE])
+    def paste(value):
+        return b"\x1b[200~" + value + b"\x1b[201~"
+
+    # Reject multiline pastes as a whole instead of using a saved token.
+    data = terminal(exe, home, [unlock, add, (hostname, b"vpn.example.org\r"),
+                                 (token, paste(TOKEN + b"\n" + OTHER_TOKEN))], expected=1)
+    assert b"Paste one non-empty line" in data and vault.read_bytes() == before
+    assert data.count(b"\x1b[?2004h") == data.count(b"\x1b[?2004l") == 2
+    # A single final newline from the clipboard is not a submission.
+    data = terminal(exe, home, [
+        (b"passphrase > ", paste(PASSWORD + b"\n") + b"\r"),
+        add, (hostname, b"vpn.example.org\r"),
+        (token, paste(OTHER_TOKEN + b"\r\n") + b"\r"), yes, DONE,
+    ])
+    assert data.count(b"\x1b[?2004h") == data.count(b"\x1b[?2004l") == 2
     files.append(home / "vpn.json")
     ip.write_text("8.8.4.4")
     lookups.write_text("")

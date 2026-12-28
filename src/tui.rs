@@ -5,7 +5,7 @@ mod pointer;
 mod settings;
 mod view;
 
-use crate::app::{CANCEL, Input, Session, SyncKind, Wizard, now};
+use crate::app::{CANCEL, Input, Session, SyncKind, Wizard, now, pasted_line};
 use crate::schedule;
 use crossterm::{
     cursor::Show,
@@ -331,15 +331,12 @@ impl Wizard for Screen {
                     if invalid.is_some() {
                         continue;
                     }
-                    let part = data.trim_end_matches(['\n', '\r']);
-                    if part.chars().any(char::is_control) || part.is_empty() {
-                        invalid = Some("Paste one line. Backspace clears this field.");
-                    } else if !secret && !part.is_ascii() {
-                        invalid = Some("Use ASCII or Punycode. Backspace clears this field.");
-                    } else if value.len() + part.len() > limit {
-                        invalid = Some("Input too long. Backspace clears this field.");
-                    } else {
-                        value.push_str(part);
+                    match pasted_line(&data, limit - value.len()) {
+                        Err(error) => invalid = Some(error),
+                        Ok(part) if !secret && !part.is_ascii() => {
+                            invalid = Some("Use ASCII or Punycode. Backspace clears this field.");
+                        }
+                        Ok(part) => value.push_str(part),
                     }
                 }
                 _ => {}
