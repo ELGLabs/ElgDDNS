@@ -42,6 +42,26 @@ pub(super) enum Exit {
     Back,
     View,
     Saved,
+    Reloaded,
+}
+
+pub(super) const RELOADED: &str = "Settings changed in another window. Hostnames reloaded.";
+
+pub(super) fn refresh_session(
+    store: &Storage,
+    session: &mut Session,
+    active: &mut usize,
+) -> Result<bool> {
+    let name = session.hosts[*active].profile.hostname.clone();
+    let changed = session.refresh(store)?;
+    if changed {
+        *active = session
+            .hosts
+            .iter()
+            .position(|h| h.profile.hostname == name)
+            .unwrap_or(0);
+    }
+    Ok(changed)
 }
 
 pub(super) fn manage(
@@ -77,10 +97,12 @@ pub(super) fn manage(
         let key = match screen.input(Some(refresh))? {
             Wake::Deadline => {
                 refresh = Instant::now() + Duration::from_secs(5);
-                if session.changed(store)? {
-                    return Err("Settings changed. Reopen elgddns.");
+                if refresh_session(store, session, active)? {
+                    // A row might now refer to a different hostname. Discard
+                    // the old selection and return to the refreshed overview.
+                    screen.pointer.reset();
+                    return Ok(Exit::Reloaded);
                 }
-                session.state = crate::app::read_cache(store, &session.hosts)?;
                 continue;
             }
             Wake::SelectHost(i) if i < count => {

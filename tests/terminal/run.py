@@ -455,6 +455,33 @@ def exercise_input_guards(exe, home):
     print("Invalid characters, cancellation, modified keys and terminal restoration passed.")
 
 
+def exercise_two_windows(exe, home):
+    home.mkdir()
+    (home / "ip").write_text("1.1.1.1")
+    yes = (b"Confirm [y/N] > ", b"y\r")
+    no = (yes[0], b"n\r")
+    unlock = (b"passphrase > ", PASSWORD + b"\r")
+    terminal(exe, home, [(b"Hostname > ", b"home.example.com,nas.example.com,example.net\r"),
+                         (b"API token > ", TOKEN + b"\r"), yes, yes, yes, unlock, unlock, no])
+
+    def remove(number):
+        terminal(exe, home, [unlock, (MENU, b"r\r"), (b"Number > ", f"{number}\r".encode()),
+                             yes, DONE])
+
+    data = terminal(exe, home, [
+        ("Vault passphrase", PASSWORD + b"\r"), ("OVERVIEW", b"\x1b[D"),
+        ("example.net   [3/3", lambda: remove(1)),
+        ("example.net   [2/2", b"e"),
+        ("Enter View", lambda: remove(2)),
+        ("Hostnames reloaded.", b"q"),
+    ], tui=True)
+    screen = final_screen(data)
+    assert "nas.example.com" in screen and "example.net" not in screen
+    assert "DNS verified" in screen and "No local verification" not in screen
+    assert (home / "record.json").exists() and (home / "net.json").exists()
+    print("Dashboard followed CLI changes and preserved the selected name.")
+
+
 def exercise_settings(exe, home):
     profile = home / ".elglabs" / "elgddns"
     before = {name: (profile / name).read_bytes() for name in ("vault.bin", "state.json")}
@@ -794,6 +821,7 @@ if __name__ == "__main__":
         exercise_names(binary, root / 'names')
         exercise_names_tui(binary, root / 'names-tui')
         exercise_input_guards(binary, root / "input")
+        exercise_two_windows(binary, root / "two-windows")
         exercise_settings(binary, home)
         exercise_worker(binary, home, options.real_minute)
         exercise_headless(binary, home)

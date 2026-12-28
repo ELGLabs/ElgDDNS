@@ -549,12 +549,26 @@ fn dashboard(
             Wake::Deadline => {
                 refresh = Instant::now() + Duration::from_secs(5);
                 (timer_state, timer_text) = timer_info(store);
-                if let Ok(state) = crate::app::read_cache(store, &session.hosts) {
-                    if state.last_background != session.state.last_background {
+                let previous = session.state.last_background;
+                match hosts::refresh_session(store, &mut session, &mut active) {
+                    Ok(true) => {
+                        menu = None;
+                        screen.pointer.reset();
+                        screen.visual.top();
+                        message = hosts::RELOADED.into();
+                        notice_until = Instant::now() + Duration::from_secs(8);
+                        alert = false;
+                    }
+                    Ok(false) if session.state.last_background != previous => {
                         message.clear();
                         alert = false;
                     }
-                    session.state = state;
+                    Ok(false) => {}
+                    Err(error) => {
+                        menu = None;
+                        message = error.into();
+                        alert = true;
+                    }
                 }
                 continue;
             }
@@ -659,10 +673,10 @@ fn dashboard(
                     Err(error @ (CANCEL | INTERRUPT | DISPLAY)) => return Err(error),
                     Ok(exit) => {
                         menu = None;
-                        message = if matches!(exit, hosts::Exit::Saved) {
-                            "Settings saved.".into()
-                        } else {
-                            String::new()
+                        message = match exit {
+                            hosts::Exit::Saved => "Settings saved.".into(),
+                            hosts::Exit::Reloaded => hosts::RELOADED.into(),
+                            _ => String::new(),
                         };
                         alert = false;
                     }

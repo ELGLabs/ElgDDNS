@@ -159,6 +159,29 @@ impl Session {
         Ok(storage.read(Item::Vault)?.as_deref() != Some(self.stored.as_slice()))
     }
 
+    /// Read both halves of the dashboard snapshot before replacing either.
+    /// A vault written by a different installation needs an explicit unlock.
+    #[cfg(feature = "tui")]
+    pub fn refresh(&mut self, storage: &Storage) -> Result<bool> {
+        let stored = storage
+            .read(Item::Vault)?
+            .ok_or("Vault removed. Reopen elgddns.")?;
+        if stored == self.stored {
+            self.state = read_cache(storage, &self.hosts)?;
+            return Ok(false);
+        }
+        let (key, hosts) = self
+            .key
+            .reopen(&stored)
+            .map_err(|_| "Vault changed. Reopen elgddns to unlock it.")?;
+        let state = read_cache(storage, &hosts)?;
+        self.key = Arc::new(key);
+        self.hosts = hosts;
+        self.state = state;
+        self.stored = stored;
+        Ok(true)
+    }
+
     pub fn sync_locked(
         &mut self,
         storage: &Storage,
