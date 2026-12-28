@@ -429,8 +429,10 @@ def exercise_input_guards(exe, home):
     (home / "ip").write_text("1.1.1.1")
     profile = home / ".elglabs" / "elgddns"
     data = terminal(exe, home, [
-        ("01 / 03", "hôme.example.com\r".encode()),
-        ("Use ASCII or Punycode", b"\x7fhome.example.com,example.net\r"),
+        ("01 / 03", b"\r"), ("This field is required", "hôme.example.com\r".encode()),
+        ("Use ASCII or Punycode", b""),
+        ("Backspace  Clear", b"\x1b[<0;15;22M\x1b[<0;15;22m"),
+        ("Separate full names", b"home.example.com,example.net\r"),
         ("Cloudflare API token", TOKEN + b"\r"),
         ("Review 1/2", b"y"), ("Apply all 2", b"y"),
         ("Vault passphrase", PASSWORD + b"\r"), ("Repeat passphrase", PASSWORD + b"\r"),

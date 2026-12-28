@@ -77,6 +77,7 @@ pub struct HostRow<'a> {
 pub enum Controls<'a> {
     #[default]
     Shortcuts,
+    ClearField,
     Overview {
         state: Option<State>,
         multiple: bool,
@@ -319,7 +320,7 @@ impl Visual {
             tick: self.tick,
         };
         match page.controls {
-            Controls::Shortcuts => ui.footer(self.motion),
+            Controls::Shortcuts | Controls::ClearField => ui.footer(self.motion),
             Controls::Overview { state, .. } => ui.overview_footer(state),
             Controls::Hosts { selected, rows } => {
                 ui.heading(page, 0, 0, false);
@@ -535,11 +536,13 @@ impl Painter<'_> {
             }
         }
 
-        self.menu_footer(if selected.opens_page() {
-            "Enter Open"
+        if mono && matches!(selected, Setting::Motion | Setting::Pixels) {
+            self.menu_footer("Enter Colors");
+        } else if selected.opens_page() {
+            self.menu_footer("Enter Open");
         } else {
-            "Enter Toggle"
-        });
+            self.menu_footer("Enter Toggle");
+        }
     }
 
     fn menu_footer(&mut self, enter: &str) {
@@ -755,6 +758,10 @@ impl Painter<'_> {
             ],
             "ATTENTION" => &[
                 (KeyCode::Enter, "Enter  Retry"),
+                (KeyCode::Esc, "Esc  Cancel"),
+            ],
+            _ if matches!(page.controls, Controls::ClearField) => &[
+                (KeyCode::Backspace, "Backspace  Clear"),
                 (KeyCode::Esc, "Esc  Cancel"),
             ],
             _ => &[
@@ -1049,11 +1056,17 @@ mod tests {
                     assert!(visual.draw(&mut buf, area, depth, &page, false, &mut pointer));
                     let text = buf.content.iter().map(|c| c.symbol()).collect::<String>();
                     assert!(text.contains("Esc Back"));
-                    assert!(text.contains(if selected.opens_page() {
-                        "Enter Open"
-                    } else {
-                        "Enter Toggle"
-                    }));
+                    assert!(text.contains(
+                        if depth == Depth::Mono
+                            && matches!(selected, Setting::Motion | Setting::Pixels)
+                        {
+                            "Enter Colors"
+                        } else if selected.opens_page() {
+                            "Enter Open"
+                        } else {
+                            "Enter Toggle"
+                        }
+                    ));
                     for item in Setting::ALL {
                         assert!(text.contains(item.labels().1));
                         assert!(pointer.hits.iter().any(|h| h.key == item.key().into()));

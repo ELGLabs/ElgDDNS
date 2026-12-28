@@ -267,7 +267,13 @@ impl Wizard for Screen {
         self.visual.top();
         let mut value = Zeroizing::new(String::with_capacity(1024));
         let mut invalid = None;
+        let mut required = false;
         loop {
+            if required && !value.is_empty() {
+                required = false;
+            }
+            let feedback = invalid
+                .or(required.then_some("This field is required. Type a value or press Esc."));
             let field = if secret && !value.is_empty() {
                 "********"
             } else if secret {
@@ -283,10 +289,14 @@ impl Wizard for Screen {
                         "CONNECT"
                     },
                     title: label,
-                    lines: &[invalid.unwrap_or(hint).into()],
+                    lines: &[feedback.unwrap_or(hint).into()],
                     field: Some(field),
-                    alert: invalid.is_some(),
-                    controls: Controls::Shortcuts,
+                    alert: feedback.is_some(),
+                    controls: if invalid.is_some() {
+                        Controls::ClearField
+                    } else {
+                        Controls::Shortcuts
+                    },
                 },
                 false,
             )?;
@@ -294,12 +304,14 @@ impl Wizard for Screen {
                 Wake::Input(Event::Key(key)) => match key.code {
                     KeyCode::Backspace if invalid.is_some() => {
                         invalid = None;
+                        required = false;
                         value = Zeroizing::new(String::with_capacity(1024));
                     }
                     _ if invalid.is_some() => {}
                     KeyCode::Enter if fits && (!value.is_empty() || optional) => {
                         return Ok(value);
                     }
+                    KeyCode::Enter if fits => required = true,
                     KeyCode::Backspace => {
                         value.pop();
                     }
@@ -609,6 +621,13 @@ fn dashboard(
         let code = if let Some(selected) = &mut menu {
             if matches!(code, KeyCode::Esc | KeyCode::Char('q' | 'Q' | 's' | 'S')) {
                 menu = None;
+                continue;
+            }
+            if screen.depth == Depth::Mono
+                && matches!(*selected, Setting::Motion | Setting::Pixels)
+                && matches!(code, KeyCode::Enter | KeyCode::Char(' '))
+            {
+                *selected = Setting::Color;
                 continue;
             }
             let Some(action) = selected.navigate(code) else {
