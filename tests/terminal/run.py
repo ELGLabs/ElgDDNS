@@ -274,11 +274,13 @@ def exercise_names(exe, home):
     reject.unlink()
 
     # Both duplicates and inaccessible zones leave the old collection intact.
-    data = terminal(exe, home, [unlock, add, (hostname, b"HOME.EXAMPLE.COM.\r")], expected=1)
+    decline = (b"Retry [y/N] > ", b"n\r")
+    data = terminal(exe, home, [unlock, add, (hostname, b"HOME.EXAMPLE.COM.\r"), decline, DONE])
     assert b"Duplicate hostname" in data and token not in data
     data = terminal(exe, home, [unlock, add, (hostname, b"vpn.example.org\r"),
-                                 (token, b"\r")], expected=1)
-    assert b"Zone not found" in data and vault.read_bytes() == before
+                                 (token, b"\r"), decline, DONE])
+    assert b"Zone not found" in data and b"Could not check vpn.example.org" in data
+    assert vault.read_bytes() == before
 
     # A second token belongs to a different account. Every transport call
     # in the fixture asserts the expected credential, record and zone.
@@ -328,7 +330,7 @@ def exercise_names(exe, home):
         terminal(exe, home, [unlock, remove, (number, f"{n}\r".encode()), yes, DONE])
     assert json.loads(vault.read_bytes())["header"]["version"] == 1
     assert len(json.loads(cache.read_text())["entries"]) == 1
-    assert b"Keep one hostname" in terminal(exe, home, [unlock, remove], expected=1)
+    assert b"Keep one hostname" in terminal(exe, home, [unlock, remove, DONE])
     # Enroll an existing AAAA alongside an A and another IPv4-only zone.
     # A token edit while IPv6 is down must keep the original AAAA ID.
     (home / "ipv6-record").touch()
@@ -453,6 +455,48 @@ def exercise_input_guards(exe, home):
     assert not (profile / "schedule.json").exists()
     assert before == (profile / "vault.bin").read_bytes()
     print("Invalid characters, cancellation, modified keys and terminal restoration passed.")
+
+
+def exercise_recovery(exe, home):
+    home.mkdir()
+    (home / "ip").write_text("1.1.1.1")
+    profile = home / ".elglabs" / "elgddns"
+    vault = profile / "vault.bin"
+    retry = (b"Retry [y/N] > ", b"y\r")
+    token = b"API token > "
+    phrase = b"passphrase > "
+    confirm = b"Confirm [y/N] > "
+    data = terminal(exe, home, [
+        (b"Hostname > ", b"home.example.com,nas.example.com\r"),
+        (token, b"short\r"), retry,
+        (token, TOKEN + b"\r"), (confirm, b"y\r"), (confirm, b"y\r"),
+        (phrase, b"short\r"), retry,
+        (phrase, PASSWORD + b"\r"), (phrase, b"different-secret\r"), retry,
+        (phrase, PASSWORD + b"\r"), (phrase, PASSWORD + b"\r"), (confirm, b"n\r"),
+    ])
+    assert data.count(b"Hostname > ") == 1 and data.count(token) == 2
+    assert b"Passphrases did not match." in data and b"different-secret" not in data
+    assert data.count(b"Apply all 2") == 1 and b"at least 12 characters" in data
+    before = vault.read_bytes()
+    unlock = ("Vault passphrase", PASSWORD + b"\r")
+    data = terminal(exe, home, [
+        unlock, ("OVERVIEW", b"ea"), ("01 / 03", b"home.example.com\r"),
+        ("Duplicate hostname", b"\r"), ("01 / 03", b"example.net,vpn.example.org\r"),
+        ("Enter reuses the token", b"\r"), ("Could not check vpn.example.org", b"\x1b"),
+        ("Enter View", b"\x03"),
+    ], tui=True)
+    assert "HOSTNAMES" in final_screen(data) and vault.read_bytes() == before
+    assert not (home / "net.json").exists() and not (home / "vpn.json").exists()
+    data = terminal(exe, home, [
+        unlock, ("OVERVIEW", b"ea"), ("01 / 03", b"vpn.example.org\r"),
+        ("Enter reuses the token", b"short\r"), ("Enter the token again", b"\r"),
+        ("Cloudflare API token", b"\r"), ("Could not check vpn.example.org", b"\r"),
+        ("Cloudflare API token", OTHER_TOKEN + b"\r"),
+        ("Apply DNS and encrypt settings?", b"y"), ("Settings saved.", b"q"),
+    ], tui=True)
+    assert "vpn.example.org   [3/3" in final_screen(data)
+    assert (home / "vpn.json").exists() and not (home / "net.json").exists()
+    print("Field retries kept valid names and reported the failing host before any writes.")
 
 
 def exercise_two_windows(exe, home):
@@ -821,6 +865,7 @@ if __name__ == "__main__":
         exercise_names(binary, root / 'names')
         exercise_names_tui(binary, root / 'names-tui')
         exercise_input_guards(binary, root / "input")
+        exercise_recovery(binary, root / "recovery")
         exercise_two_windows(binary, root / "two-windows")
         exercise_settings(binary, home)
         exercise_worker(binary, home, options.real_minute)

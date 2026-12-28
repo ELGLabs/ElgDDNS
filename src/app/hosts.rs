@@ -104,58 +104,83 @@ fn connect(
         return Err(FULL);
     }
     let replacing = replace.map(|i| existing[i].profile.hostname.as_str());
-    let input = if let Some(old) = replacing {
-        ui.ask(
-            "Hostname",
-            &format!("Enter keeps {old}. Type one name to replace it."),
-            Input::OptionalText,
-        )?
-    } else {
-        ui.ask(
-            "Hostname",
-            "Separate full names with commas, e.g. example.com, home.example.com, nas.example.net.",
-            Input::Text,
-        )?
-    };
-    let names = parse_names(
-        if input.is_empty() {
+    let names = loop {
+        let input = if let Some(old) = replacing {
+            ui.ask(
+                "Hostname",
+                &format!("Enter keeps {old}. Type one name to replace it."),
+                Input::OptionalText,
+            )?
+        } else {
+            ui.ask(
+                "Hostname",
+                "Separate full names with commas, e.g. example.com, home.example.com, nas.example.net.",
+                Input::Text,
+            )?
+        };
+        let names = if input.is_empty() {
             replacing.unwrap_or("")
         } else {
             &input
-        },
-        existing,
-        replace,
-    )?;
-    let token = if let Some(current) = selected {
-        let hint = format!(
-            "Enter reuses the token for {}. Or paste a token for these names.",
-            current.profile.hostname
-        );
-        let input = ui.ask("Cloudflare API token", &hint, Input::OptionalSecret)?;
-        if input.is_empty() {
-            Arc::clone(&current.token)
-        } else {
-            Arc::new(Token::new(input)?)
+        };
+        match parse_names(names, existing, replace) {
+            Ok(names) => break names,
+            Err(error) => ui.retry("Check the list and enter the names again.", error)?,
         }
-    } else {
-        Arc::new(Token::new(ui.ask(
-            "Cloudflare API token",
-            "Grant Zone Read and DNS Write for the listed zones only. Input is hidden.",
-            Input::Secret,
-        )?)?)
     };
-    let api = Cloudflare::new(&token);
-    let lookup = shared_lookup(public_ip);
-    let mut drafts = Vec::with_capacity(names.len());
-    for host in names {
-        let message = format!("Checking {} with Cloudflare...", host.as_str());
-        let draft = ui.working(&message, || {
-            Draft::inspect_edit(&api, host, &lookup, replace.map(|i| &existing[i].profile))
-        })?;
-        drafts.push(draft);
-    }
     let upgrading = existing.len() == 1 && replace.is_none();
-    Ok(review(ui, &drafts, replacing, upgrading)?.then_some((drafts, token)))
+    'token: loop {
+        let input = if let Some(current) = selected {
+            let hint = format!(
+                "Enter reuses the token for {}. Or paste a token for these names.",
+                current.profile.hostname
+            );
+            ui.ask("Cloudflare API token", &hint, Input::OptionalSecret)?
+        } else {
+            ui.ask(
+                "Cloudflare API token",
+                "Grant Zone Read and DNS Write for the listed zones only. Input is hidden.",
+                Input::Secret,
+            )?
+        };
+        let token = match selected {
+            Some(current) if input.is_empty() => Arc::clone(&current.token),
+            _ => match Token::new(input) {
+                Ok(token) => Arc::new(token),
+                Err(error) => {
+                    ui.retry("Enter the token again. Your names are kept.", error)?;
+                    continue;
+                }
+            },
+        };
+        let api = Cloudflare::new(&token);
+        let lookup = shared_lookup(public_ip);
+        let mut drafts = Vec::with_capacity(names.len());
+        for host in &names {
+            let message = format!("Checking {} with Cloudflare...", host.as_str());
+            match ui.working(&message, || {
+                Draft::inspect_edit(
+                    &api,
+                    host.clone(),
+                    &lookup,
+                    replace.map(|i| &existing[i].profile),
+                )
+            }) {
+                Ok(draft) => drafts.push(draft),
+                Err(error) => {
+                    ui.retry(
+                        &format!(
+                            "Could not check {}. Retry to enter the token again.",
+                            host.as_str()
+                        ),
+                        error,
+                    )?;
+                    continue 'token;
+                }
+            }
+        }
+        return Ok(review(ui, &drafts, replacing, upgrading)?.then_some((drafts, token)));
+    }
 }
 
 impl Session {

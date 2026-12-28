@@ -76,10 +76,15 @@ fn derive(password: &str, salt: &[u8; 16]) -> Secret {
 }
 
 impl Key {
-    pub fn password(password: &str) -> Result<Self> {
+    pub fn validate_password(password: &str) -> Result<()> {
         if password.trim().chars().count() < 12 {
             return Err("Use a passphrase of at least 12 characters.");
         }
+        Ok(())
+    }
+
+    pub fn password(password: &str) -> Result<Self> {
+        Self::validate_password(password)?;
         let salt = random()?;
         Ok(Self {
             secret: derive(password, &salt),

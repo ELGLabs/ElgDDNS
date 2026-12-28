@@ -1,4 +1,4 @@
-use crate::app::{HostAction, Input, Session, SyncKind, Wizard};
+use crate::app::{CANCEL, HostAction, Input, Session, SyncKind, Wizard};
 use crossterm::{
     event::{self, Event, KeyCode, KeyEventKind, KeyModifiers},
     terminal,
@@ -49,6 +49,15 @@ impl Wizard for Console {
         }
         let answer = self.ask("Confirm [y/N]", title, Input::Text)?;
         Ok(answer.eq_ignore_ascii_case("y") || answer.eq_ignore_ascii_case("yes"))
+    }
+
+    fn retry(&mut self, prompt: &str, error: &'static str) -> Result<()> {
+        let answer = self.ask("Retry [y/N]", &format!("{error}\n{prompt}"), Input::Text)?;
+        if answer.eq_ignore_ascii_case("y") || answer.eq_ignore_ascii_case("yes") {
+            Ok(())
+        } else {
+            Err(CANCEL)
+        }
     }
 
     fn progress(&mut self, message: &str) -> Result<()> {
@@ -116,9 +125,13 @@ pub fn run(storage: &Storage) -> Result<()> {
         if !interactive {
             return Err(TERMINAL);
         }
-        let Some(new) = Session::setup(storage, &mut ui, None)? else {
-            println!("Cancelled. DNS and settings were left unchanged.");
-            return Ok(());
+        let new = match Session::setup(storage, &mut ui, None) {
+            Ok(Some(new)) => new,
+            Ok(None) | Err(CANCEL) => {
+                println!("Cancelled. DNS and settings were left unchanged.");
+                return Ok(());
+            }
+            Err(error) => return Err(error),
         };
         for host in &new.hosts {
             println!("{} synchronized.", host.profile.hostname);
@@ -151,8 +164,15 @@ pub fn run(storage: &Storage) -> Result<()> {
                 return result;
             }
             "" | "q" => return result,
-            _ => continue,
+            _ => {
+                println!("Choose a listed action or press Enter to finish.");
+                continue;
+            }
         };
+        if action == HostAction::Remove && session.hosts.len() == 1 {
+            println!("Keep one hostname. Use E to edit it or T to stop background sync.");
+            continue;
+        }
         let index = if action == HostAction::Add || session.hosts.len() == 1 {
             0
         } else {
@@ -161,23 +181,26 @@ pub fn run(storage: &Storage) -> Result<()> {
                 "Choose a hostname from the list. Enter cancels.",
                 Input::OptionalText,
             )?;
-            let Ok(n) = number.parse::<usize>() else {
+            if number.is_empty() {
                 continue;
-            };
+            }
+            let n = number.parse::<usize>().unwrap_or(0);
             if !(1..=session.hosts.len()).contains(&n) {
                 println!("Choose a number in the list.");
                 continue;
             }
             n - 1
         };
-        if let Some(new) = Session::setup(storage, &mut ui, Some((&session, action, index)))? {
-            session = new;
-            println!("Settings saved.");
-            if result.is_err() {
-                result = sync_once(&mut session, storage, SyncKind::Once);
+        match Session::setup(storage, &mut ui, Some((&session, action, index))) {
+            Ok(Some(new)) => {
+                session = new;
+                println!("Settings saved.");
+                if result.is_err() {
+                    result = sync_once(&mut session, storage, SyncKind::Once);
+                }
             }
-        } else {
-            println!("Cancelled. Settings unchanged.");
+            Ok(None) | Err(CANCEL) => println!("Cancelled. Settings unchanged."),
+            Err(error) => return Err(error),
         }
     }
 }

@@ -12,6 +12,7 @@ use zeroize::Zeroizing;
 
 mod hosts;
 pub use hosts::HostAction;
+pub const CANCEL: &str = "Cancelled.";
 
 #[derive(Clone, Copy)]
 pub enum Input {
@@ -37,6 +38,8 @@ pub trait Wizard {
         )
     }
     fn confirm(&mut self, title: &str, lines: &[String]) -> Result<bool>;
+    /// Retry only the failed step, before any DNS writes have started.
+    fn retry(&mut self, prompt: &str, error: &'static str) -> Result<()>;
     fn progress(&mut self, message: &str) -> Result<()>;
 
     // CLI jobs stay on the calling thread. A TUI may service its event loop
@@ -97,20 +100,29 @@ fn create_key(ui: &mut impl Wizard) -> Result<Key> {
     {
         return Ok(key);
     }
-    let pass = ui.ask(
-        "Vault passphrase",
-        "No device key store detected. Use at least 12 characters.",
-        Input::Secret,
-    )?;
-    let again = ui.ask(
-        "Repeat passphrase",
-        "Keep it safe. You may need it again after reboot.",
-        Input::Secret,
-    )?;
-    if pass != again {
-        return Err("Passphrases did not match.");
+    loop {
+        let pass = ui.ask(
+            "Vault passphrase",
+            "No device key store detected. Use at least 12 characters.",
+            Input::Secret,
+        )?;
+        if let Err(error) = Key::validate_password(&pass) {
+            ui.retry("Choose another vault passphrase.", error)?;
+            continue;
+        }
+        let again = ui.ask(
+            "Repeat passphrase",
+            "Keep it safe. You may need it again after reboot.",
+            Input::Secret,
+        )?;
+        if pass == again {
+            return ui.working("Protecting local credentials...", || Key::password(&pass));
+        }
+        ui.retry(
+            "Enter the vault passphrase again.",
+            "Passphrases did not match.",
+        )?;
     }
-    ui.working("Protecting local credentials...", || Key::password(&pass))
 }
 
 impl Session {

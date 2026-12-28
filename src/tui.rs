@@ -5,7 +5,7 @@ mod pointer;
 mod settings;
 mod view;
 
-use crate::app::{Input, Session, SyncKind, Wizard, now};
+use crate::app::{CANCEL, Input, Session, SyncKind, Wizard, now};
 use crate::schedule;
 use crossterm::{
     cursor::Show,
@@ -25,7 +25,6 @@ use std::time::{Duration, Instant};
 use view::{Controls, Depth, Page};
 use zeroize::Zeroizing;
 
-const CANCEL: &str = "Cancelled.";
 const INTERRUPT: &str = "Interrupted.";
 const DISPLAY: &str = "Terminal unavailable. Run elgddns for CLI setup.";
 
@@ -224,13 +223,14 @@ impl Screen {
         Ok(fits)
     }
 
-    fn error(&mut self, error: &'static str) -> Result<()> {
+    fn error(&mut self, prompt: &str, error: &'static str) -> Result<()> {
+        self.visual.top();
         loop {
             self.present(
                 Page {
                     section: "ATTENTION",
                     title: "Check your setup",
-                    lines: &[error.to_string()],
+                    lines: &[error.to_string(), prompt.to_string()],
                     field: None,
                     alert: true,
                     controls: Controls::Shortcuts,
@@ -247,6 +247,13 @@ impl Screen {
 }
 
 impl Wizard for Screen {
+    fn retry(&mut self, prompt: &str, error: &'static str) -> Result<()> {
+        match error {
+            INTERRUPT | DISPLAY | CANCEL => Err(error),
+            _ => self.error(prompt, error),
+        }
+    }
+
     fn ask(&mut self, label: &'static str, hint: &str, input: Input) -> Result<Zeroizing<String>> {
         let secret = input.hidden();
         let optional = matches!(input, Input::OptionalText | Input::OptionalSecret);
@@ -706,7 +713,7 @@ fn wizard(screen: &mut Screen, storage: &Storage) -> Result<()> {
             Ok(Some((session, first))) => return dashboard(screen, storage, session, first),
             Ok(None) | Err(CANCEL) => return Ok(()),
             Err(error @ (DISPLAY | INTERRUPT)) => return Err(error),
-            Err(error) => screen.error(error)?,
+            Err(error) => screen.error("", error)?,
         }
     }
 }
