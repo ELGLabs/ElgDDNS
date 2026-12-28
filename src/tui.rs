@@ -11,8 +11,8 @@ use crossterm::{
     cursor::Show,
     event::{
         self, DisableBracketedPaste, DisableFocusChange, DisableMouseCapture, EnableBracketedPaste,
-        EnableFocusChange, EnableMouseCapture, Event, KeyCode, KeyEventKind, KeyModifiers,
-        MouseEventKind,
+        EnableFocusChange, EnableMouseCapture, Event, KeyCode, KeyEvent, KeyEventKind,
+        KeyModifiers, MouseEventKind,
     },
     execute,
     terminal::{self, EnterAlternateScreen, LeaveAlternateScreen},
@@ -26,6 +26,7 @@ use view::{Controls, Depth, Page};
 use zeroize::Zeroizing;
 
 const CANCEL: &str = "Cancelled.";
+const INTERRUPT: &str = "Interrupted.";
 const DISPLAY: &str = "Terminal unavailable. Run elgddns for CLI setup.";
 
 struct Restore;
@@ -52,6 +53,7 @@ struct Screen {
     next_frame: Instant,
     interval: Duration,
     drawable: bool,
+    interrupted: bool,
 }
 
 enum Wake {
@@ -59,6 +61,25 @@ enum Wake {
     SelectHost(usize),
     Paint,
     Deadline,
+}
+
+fn accept_key(key: KeyEvent, drawable: bool, overview: bool) -> Result<bool> {
+    if key.kind == KeyEventKind::Release {
+        return Ok(false);
+    }
+    if key.modifiers.contains(KeyModifiers::CONTROL)
+        && matches!(key.code, KeyCode::Char('c' | 'C' | 'd' | 'D'))
+    {
+        return Err(INTERRUPT);
+    }
+    // Shortcuts are literal keys. In particular Ctrl+Y and Alt+Y must
+    // never authorize a DNS write, a local removal or a timer change.
+    if !key.modifiers.difference(KeyModifiers::SHIFT).is_empty() {
+        return Ok(false);
+    }
+    Ok(drawable
+        || key.code == KeyCode::Esc
+        || (overview && matches!(key.code, KeyCode::Char('q' | 'Q'))))
 }
 
 impl Screen {
@@ -99,6 +120,9 @@ impl Screen {
     // An absolute deadline keeps worker polling and dashboard refreshes
     // responsive even under continuous keyboard or mouse input.
     fn input(&mut self, deadline: Option<Instant>) -> Result<Wake> {
+        if self.interrupted {
+            return Err(INTERRUPT);
+        }
         loop {
             let now = Instant::now();
             if deadline.is_some_and(|at| at <= now) {
@@ -127,9 +151,9 @@ impl Screen {
                     self.pointer.reset();
                     return Ok(Wake::Paint);
                 }
+                Event::Mouse(_) if !self.drawable || self.pointer.selecting => continue,
                 Event::Mouse(mouse)
                     if self.visual.in_settings()
-                        && !self.pointer.selecting
                         && matches!(
                             mouse.kind,
                             MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
@@ -160,14 +184,17 @@ impl Screen {
                     pointer::Response::Repaint => return Ok(Wake::Paint),
                     pointer::Response::Ignore => continue,
                 },
-                Event::Key(key) if key.kind == KeyEventKind::Release => continue,
+                Event::Key(key) if !accept_key(key, self.drawable, self.visual.on_overview())? => {
+                    continue;
+                }
                 Event::Key(key) => key,
+                Event::Paste(data) if !self.drawable => {
+                    drop(Zeroizing::new(data));
+                    continue;
+                }
                 Event::Paste(_) => return Ok(Wake::Input(event)),
             };
-            if (key.code == KeyCode::Esc && !self.visual.in_settings())
-                || (key.modifiers.contains(KeyModifiers::CONTROL)
-                    && matches!(key.code, KeyCode::Char('c' | 'd')))
-            {
+            if key.code == KeyCode::Esc && !self.visual.in_settings() {
                 return Err(CANCEL);
             }
             if !self.visual.in_settings() && self.control(key.code)? {
@@ -229,7 +256,9 @@ impl Wizard for Screen {
         } else {
             1024
         };
+        self.visual.top();
         let mut value = Zeroizing::new(String::with_capacity(1024));
+        let mut invalid = None;
         loop {
             let field = if secret && !value.is_empty() {
                 "********"
@@ -246,39 +275,52 @@ impl Wizard for Screen {
                         "CONNECT"
                     },
                     title: label,
-                    lines: &[hint.into()],
+                    lines: &[invalid.unwrap_or(hint).into()],
                     field: Some(field),
-                    alert: false,
+                    alert: invalid.is_some(),
                     controls: Controls::Shortcuts,
                 },
                 false,
             )?;
             match self.input(None)? {
                 Wake::Input(Event::Key(key)) => match key.code {
+                    KeyCode::Backspace if invalid.is_some() => {
+                        invalid = None;
+                        value = Zeroizing::new(String::with_capacity(1024));
+                    }
+                    _ if invalid.is_some() => {}
                     KeyCode::Enter if fits && (!value.is_empty() || optional) => {
                         return Ok(value);
                     }
                     KeyCode::Backspace => {
                         value.pop();
                     }
-                    KeyCode::Char(ch) if !ch.is_control() && (secret || ch.is_ascii()) => {
-                        if value.len() + ch.len_utf8() > limit {
-                            return Err("Input is too long.");
+                    KeyCode::Char(ch) if !ch.is_control() => {
+                        if !secret && !ch.is_ascii() {
+                            invalid = Some("Use ASCII or Punycode. Backspace clears this field.");
+                        } else if value.len() + ch.len_utf8() > limit {
+                            invalid = Some("Input too long. Backspace clears this field.");
+                        } else {
+                            value.push(ch);
                         }
-                        value.push(ch);
                     }
                     _ => {}
                 },
                 Wake::Input(Event::Paste(data)) => {
                     let data = Zeroizing::new(data);
-                    let part = data.trim_end_matches(['\n', '\r']);
-                    if part.chars().any(char::is_control)
-                        || (!secret && !part.is_ascii())
-                        || value.len() + part.len() > limit
-                    {
-                        return Err("Paste one line. Use Punycode for international domain names.");
+                    if invalid.is_some() {
+                        continue;
                     }
-                    value.push_str(part);
+                    let part = data.trim_end_matches(['\n', '\r']);
+                    if part.chars().any(char::is_control) || part.is_empty() {
+                        invalid = Some("Paste one line. Backspace clears this field.");
+                    } else if !secret && !part.is_ascii() {
+                        invalid = Some("Use ASCII or Punycode. Backspace clears this field.");
+                    } else if value.len() + part.len() > limit {
+                        invalid = Some("Input too long. Backspace clears this field.");
+                    } else {
+                        value.push_str(part);
+                    }
                 }
                 _ => {}
             }
@@ -300,7 +342,9 @@ impl Wizard for Screen {
             )?;
             if let Wake::Input(Event::Key(key)) = self.input(None)? {
                 match key.code {
-                    KeyCode::Char('y' | 'Y') if fits => return Ok(true),
+                    KeyCode::Char('y' | 'Y') if fits && key.kind == KeyEventKind::Press => {
+                        return Ok(true);
+                    }
                     KeyCode::Char('n' | 'N') | KeyCode::Enter => return Ok(false),
                     _ => {}
                 }
@@ -313,6 +357,9 @@ impl Wizard for Screen {
         message: &str,
         job: impl FnOnce() -> Result<T> + Send,
     ) -> Result<T> {
+        if self.interrupted {
+            return Err(INTERRUPT);
+        }
         self.progress(message)?;
         std::thread::scope(|scope| {
             // Never detach an in-flight DNS write or accept a key meant for
@@ -331,6 +378,11 @@ impl Wizard for Screen {
                     }
                     Ok(Wake::Input(Event::Paste(data))) => drop(Zeroizing::new(data)),
                     Ok(Wake::Input(_) | Wake::SelectHost(_) | Wake::Deadline) | Err(CANCEL) => {}
+                    Err(INTERRUPT) => {
+                        // Complete and persist an already approved write before exiting.
+                        self.interrupted = true;
+                        break;
+                    }
                     // Finish an authorized write even if the terminal closes.
                     // The caller must still be able to persist its result.
                     Err(_) => break,
@@ -403,6 +455,7 @@ fn dashboard(
         match schedule::offer(store, screen, &session) {
             Ok(note) => message = note,
             Err(CANCEL) => {}
+            Err(error @ (INTERRUPT | DISPLAY)) => return Err(error),
             Err(error) => {
                 alert = true;
                 message = error.into();
@@ -551,6 +604,7 @@ fn dashboard(
                     alert = false;
                 }
                 Err(CANCEL) => {}
+                Err(error @ (INTERRUPT | DISPLAY)) => return Err(error),
                 Err(error) => {
                     menu = None;
                     (timer_state, timer_text) = timer_info(store);
@@ -602,7 +656,7 @@ fn dashboard(
             KeyCode::Char('e' | 'E') => {
                 match hosts::manage(screen, store, &mut session, &mut active) {
                     Ok(hosts::Exit::Back) => {}
-                    Err(CANCEL) => return Err(CANCEL),
+                    Err(error @ (CANCEL | INTERRUPT | DISPLAY)) => return Err(error),
                     Ok(exit) => {
                         menu = None;
                         message = if matches!(exit, hosts::Exit::Saved) {
@@ -637,7 +691,7 @@ fn wizard(screen: &mut Screen, storage: &Storage) -> Result<()> {
         match result {
             Ok(Some((session, first))) => return dashboard(screen, storage, session, first),
             Ok(None) | Err(CANCEL) => return Ok(()),
-            Err(DISPLAY) => return Err(DISPLAY),
+            Err(error @ (DISPLAY | INTERRUPT)) => return Err(error),
             Err(error) => screen.error(error)?,
         }
     }
@@ -671,6 +725,7 @@ pub fn run() -> Result<()> {
         focused: true,
         next_frame: Instant::now(),
         drawable: false,
+        interrupted: false,
         interval: Duration::from_millis(
             if cfg!(any(target_arch = "mips", target_arch = "mips64")) {
                 400
@@ -682,7 +737,48 @@ pub fn run() -> Result<()> {
         ),
     };
     match wizard(&mut screen, &store) {
-        Err(CANCEL) => Ok(()),
+        Err(CANCEL | INTERRUPT) => Ok(()),
         result => result,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hidden_actions_and_modified_shortcuts_are_not_accepted() {
+        for ch in ['u', 't', 'e', 'r', 'y'] {
+            let key = KeyCode::Char(ch);
+            for modifiers in [
+                KeyModifiers::CONTROL,
+                KeyModifiers::ALT,
+                KeyModifiers::SUPER,
+            ] {
+                assert!(!accept_key(KeyEvent::new(key, modifiers), true, true).unwrap());
+            }
+            assert!(!accept_key(key.into(), false, true).unwrap());
+            assert!(accept_key(key.into(), true, false).unwrap());
+        }
+        let quit = KeyCode::Char('q').into();
+        assert!(accept_key(quit, false, true).unwrap());
+        assert!(!accept_key(quit, false, false).unwrap());
+        assert!(accept_key(KeyCode::Esc.into(), false, false).unwrap());
+        assert!(
+            accept_key(
+                KeyEvent::new(KeyCode::Char('Y'), KeyModifiers::SHIFT),
+                true,
+                false
+            )
+            .unwrap()
+        );
+        assert_eq!(
+            accept_key(
+                KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL),
+                false,
+                false
+            ),
+            Err(INTERRUPT)
+        );
     }
 }

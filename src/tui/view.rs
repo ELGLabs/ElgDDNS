@@ -113,6 +113,9 @@ pub struct Visual {
 }
 
 impl Visual {
+    pub fn on_overview(&self) -> bool {
+        self.section == "OVERVIEW"
+    }
     pub fn in_settings(&self) -> bool {
         matches!(self.section.as_str(), "SETTINGS" | "HOSTNAMES")
     }
@@ -736,7 +739,7 @@ impl Painter<'_> {
             ],
             "REVIEW" => &[
                 (KeyCode::Char('y'), "Y  Confirm"),
-                (KeyCode::Char('n'), "N  Cancel"),
+                (KeyCode::Char('n'), "N/Enter  Cancel"),
             ],
             "ATTENTION" => &[
                 (KeyCode::Enter, "Enter  Retry"),
@@ -754,7 +757,12 @@ impl Painter<'_> {
             } else {
                 i as u16 * w
             };
-            self.button(Rect::new(r.x + offset, y, w, height), key, label, i == 0);
+            let primary = if page.section == "REVIEW" {
+                i == 1
+            } else {
+                i == 0
+            };
+            self.button(Rect::new(r.x + offset, y, w, height), key, label, primary);
         }
     }
 
@@ -806,7 +814,9 @@ impl Painter<'_> {
                 bold(self.base)
             } else if overview && index == 1 {
                 self.base.fg(if page.alert { p.warning } else { p.accent })
-            } else if overview && line.starts_with("Check failed") {
+            } else if (overview && line.starts_with("Check failed"))
+                || (page.alert && page.field.is_some())
+            {
                 self.base.fg(p.warning)
             } else if overview && record {
                 bold(self.base.fg(p.record))

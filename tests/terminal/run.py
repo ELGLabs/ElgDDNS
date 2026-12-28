@@ -421,6 +421,40 @@ def exercise_names_tui(exe, home):
     print("Dashboard batch review, name selection, mouse, failed sync and removal passed.")
 
 
+def exercise_input_guards(exe, home):
+    home.mkdir()
+    (home / "ip").write_text("1.1.1.1")
+    profile = home / ".elglabs" / "elgddns"
+    data = terminal(exe, home, [
+        ("01 / 03", "hôme.example.com\r".encode()),
+        ("Use ASCII or Punycode", b"\x7fhome.example.com,example.net\r"),
+        ("Cloudflare API token", TOKEN + b"\r"),
+        ("Review 1/2", b"y"), ("Apply all 2", b"y"),
+        ("Vault passphrase", PASSWORD + b"\r"), ("Repeat passphrase", PASSWORD + b"\r"),
+        ("Enable background updates?", b"n"), ("[1/2", b"q"),
+    ], tui=True)
+    assert "hme.example.com" not in final_screen(data)
+    before = (profile / "vault.bin").read_bytes()
+    unlock = ("Vault passphrase", PASSWORD + b"\r")
+    # Modified shortcuts, pasted input and Enter cannot approve removal.
+    data = terminal(exe, home, [
+        unlock, ("OVERVIEW", b"er"), ("Stop syncing this hostname?", b"\x19\x1by\x1b[200~y\x1b[201~\r"),
+        ("Enter View", b"\x03"),
+    ], tui=True)
+    assert "N/Enter  Cancel" in data.decode() and "HOSTNAMES" in final_screen(data)
+    assert before == (profile / "vault.bin").read_bytes()
+    for action, prompt in [
+        (b"see\r", "Enter reuses the token"),
+        (b"sty", "Interval in minutes"),
+        (b"er", "Stop syncing this hostname?"),
+    ]:
+        data = terminal(exe, home, [unlock, ("OVERVIEW", action), (prompt, b"\x03")], tui=True)
+        assert b"\x1b[?1049l" in data and b"\x1b[?1006l" in data
+    assert not (profile / "schedule.json").exists()
+    assert before == (profile / "vault.bin").read_bytes()
+    print("Invalid characters, cancellation, modified keys and terminal restoration passed.")
+
+
 def exercise_settings(exe, home):
     profile = home / ".elglabs" / "elgddns"
     before = {name: (profile / name).read_bytes() for name in ("vault.bin", "state.json")}
@@ -759,6 +793,7 @@ if __name__ == "__main__":
         exercise(binary, home)
         exercise_names(binary, root / 'names')
         exercise_names_tui(binary, root / 'names-tui')
+        exercise_input_guards(binary, root / "input")
         exercise_settings(binary, home)
         exercise_worker(binary, home, options.real_minute)
         exercise_headless(binary, home)
