@@ -3,7 +3,7 @@ use super::{
     pointer::{Action, Hit, Pointer},
     settings::Setting,
 };
-use crate::schedule::State;
+use crate::{app::HostAction, schedule::State};
 use crossterm::event::KeyCode;
 use ratatui::{
     buffer::Buffer,
@@ -77,7 +77,10 @@ pub struct HostRow<'a> {
 pub enum Controls<'a> {
     #[default]
     Shortcuts,
-    Overview(Option<State>),
+    Overview {
+        state: Option<State>,
+        multiple: bool,
+    },
     Hosts {
         selected: usize,
         rows: &'a [HostRow<'a>],
@@ -317,7 +320,7 @@ impl Visual {
         };
         match page.controls {
             Controls::Shortcuts => ui.footer(self.motion),
-            Controls::Overview(state) => ui.overview_footer(state),
+            Controls::Overview { state, .. } => ui.overview_footer(state),
             Controls::Hosts { selected, rows } => {
                 ui.heading(page, 0, 0, false);
                 ui.hosts(selected, rows);
@@ -430,14 +433,17 @@ impl Painter<'_> {
             }
             self.pointer.hits.push(Hit { bounds, key });
         }
-        let actions = if rows.len() == 1 { 2 } else { 3 };
-        let w = (r.width / actions).min(18);
-        for (i, (key, label)) in [('a', "A Add"), ('e', "E Edit"), ('r', "R Remove")]
-            .into_iter()
-            .take(actions as usize)
-            .enumerate()
-        {
-            let x = r.x + i as u16 * (r.width - w) / (actions - 1);
+        let actions = [
+            (HostAction::Add, 'a', "A Add"),
+            (HostAction::Edit, 'e', "E Edit"),
+            (HostAction::Remove, 'r', "R Remove"),
+        ]
+        .into_iter()
+        .filter(|(action, _, _)| action.available(rows.len()));
+        let count = actions.clone().count() as u16;
+        let w = (r.width / count).min(18);
+        for (i, (_, key, label)) in actions.enumerate() {
+            let x = r.x + i as u16 * (r.width - w) / (count - 1);
             self.button(
                 Rect::new(x, buttons, w, height),
                 KeyCode::Char(key),
@@ -461,6 +467,7 @@ impl Painter<'_> {
                 Setting::Profile => hostname,
                 Setting::Color if mono => "Off",
                 Setting::Color => "On",
+                Setting::Motion | Setting::Pixels if mono => "Disabled",
                 Setting::Motion if visual.motion => "On",
                 Setting::Motion => "Off",
                 Setting::Pixels if visual.fine => "HD",
@@ -731,9 +738,14 @@ impl Painter<'_> {
         if page.section == "WORKING" {
             return;
         }
+        let sync = if matches!(page.controls, Controls::Overview { multiple: true, .. }) {
+            "U Sync all"
+        } else {
+            "U Sync"
+        };
         let actions: &[(KeyCode, &str)] = match page.section {
             "OVERVIEW" => &[
-                (KeyCode::Char('u'), "U Sync"),
+                (KeyCode::Char('u'), sync),
                 (KeyCode::Char('s'), "S Settings"),
                 (KeyCode::Char('q'), "Q Close UI"),
             ],
@@ -743,7 +755,7 @@ impl Painter<'_> {
             ],
             "ATTENTION" => &[
                 (KeyCode::Enter, "Enter  Retry"),
-                (KeyCode::Esc, "Esc  Close"),
+                (KeyCode::Esc, "Esc  Cancel"),
             ],
             _ => &[
                 (KeyCode::Enter, "Enter  Next"),
@@ -942,7 +954,6 @@ mod tests {
                     assert!(visual.draw(&mut buf, area, depth, &page, false, &mut pointer));
                     let text = buf.content.iter().map(|c| c.symbol()).collect::<String>();
                     for s in [
-                        "A Add",
                         "E Edit",
                         "R Remove",
                         "Enter View",
@@ -955,6 +966,13 @@ mod tests {
                     if selected == 15 {
                         assert!(text.contains("Failed"));
                     }
+                    assert!(!text.contains("A Add"));
+                    assert!(
+                        !pointer
+                            .hits
+                            .iter()
+                            .any(|hit| hit.key == KeyCode::Char('a').into())
+                    );
                     assert!(
                         pointer
                             .hits
@@ -970,7 +988,7 @@ mod tests {
                         );
                     }
                     if height >= 50 {
-                        assert_eq!(pointer.hits.len(), rows.len() + 5);
+                        assert_eq!(pointer.hits.len(), rows.len() + 4);
                     }
                 }
             }
@@ -1002,12 +1020,15 @@ mod tests {
                     lines: &[],
                     field: None,
                     alert: false,
-                    controls: Controls::Overview(Some(State::Scheduled)),
+                    controls: Controls::Overview {
+                        state: Some(State::Scheduled),
+                        multiple: true,
+                    },
                 };
                 visual.draw(&mut buf, area, depth, &page, false, &mut pointer);
                 let text = buf.content.iter().map(|c| c.symbol()).collect::<String>();
                 assert!(
-                    text.contains("U Sync")
+                    text.contains("U Sync all")
                         && text.contains("S Settings")
                         && text.contains("Q Close UI")
                 );
@@ -1075,7 +1096,10 @@ mod tests {
                     lines: &[],
                     field: None,
                     alert: false,
-                    controls: Controls::Overview(state),
+                    controls: Controls::Overview {
+                        state,
+                        multiple: false,
+                    },
                 };
                 Visual::default().draw(&mut buf, area, Depth::Mono, &page, false, &mut pointer);
                 let text = buf.content.iter().map(|c| c.symbol()).collect::<String>();

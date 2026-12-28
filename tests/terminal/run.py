@@ -21,7 +21,7 @@ TOKEN = b"fixture_testing_local_only"
 OTHER_TOKEN = b"fixture_second_account_only"
 PASSWORD = b"a-local-passphrase"
 WIDTH, HEIGHT = 105, 27
-MENU = b"Settings [A/E/R/T or Enter] > "
+MENU = b"Settings > "
 DONE = (MENU, b"\r")
 TIMER = (MENU, b"t\r")
 
@@ -187,7 +187,8 @@ def exercise(exe, home):
 
     stamp = (profile / "state.json").stat().st_mtime_ns
     data = terminal(exe, home, [unlock, DONE])
-    assert b"Unchanged" in data
+    assert b"Unchanged" in data and b"Timer  Off" in data
+    assert b"R Remove" not in data and b"A Add names" in data
     assert (profile / "state.json").stat().st_mtime_ns == stamp
     assert "last_background" not in json.loads((profile / "state.json").read_text())
 
@@ -376,7 +377,7 @@ def exercise_names_tui(exe, home):
         ("Settings saved.", b"q"),
     ], tui=True)
     screen = final_screen(data)
-    assert "nas.example.com" in screen and "[3/3" in screen
+    assert "nas.example.com" in screen and "[3/3" in screen and "U Sync all" in screen
     assert "DNS verified" in screen
     assert (home / "nas.json").exists()
 

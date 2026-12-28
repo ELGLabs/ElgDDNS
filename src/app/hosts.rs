@@ -20,6 +20,16 @@ pub enum HostAction {
     Remove,
 }
 
+impl HostAction {
+    pub fn available(self, count: usize) -> bool {
+        match self {
+            Self::Add => count < MAX_HOSTS,
+            Self::Edit => count > 0,
+            Self::Remove => count > 1,
+        }
+    }
+}
+
 fn parse_names(input: &str, existing: &[ManagedHost], replace: Option<usize>) -> Result<Vec<Host>> {
     let mut names = Vec::new();
     for part in input.split(',') {
@@ -100,7 +110,7 @@ fn connect(
     selected: Option<&ManagedHost>,
     replace: Option<usize>,
 ) -> Result<Option<(Vec<Draft>, Arc<Token>)>> {
-    if existing.len() == MAX_HOSTS && replace.is_none() {
+    if !HostAction::Add.available(existing.len()) && replace.is_none() {
         return Err(FULL);
     }
     let replacing = replace.map(|i| existing[i].profile.hostname.as_str());
@@ -200,7 +210,7 @@ impl Session {
         }
         let replace = (action == HostAction::Edit).then_some(index);
         let batch = if action == HostAction::Remove {
-            if existing.len() < 2 {
+            if !action.available(existing.len()) {
                 return Err(
                     "Keep one hostname. Use Edit to change the last name or Timer to stop sync.",
                 );

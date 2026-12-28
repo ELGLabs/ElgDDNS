@@ -107,6 +107,7 @@ impl Screen {
                 self.visual
                     .scroll(matches!(code, KeyCode::Down | KeyCode::PageDown));
             }
+            KeyCode::F(3 | 4) if self.depth == Depth::Mono => {}
             KeyCode::F(3) => self.visual.motion = !self.visual.motion,
             KeyCode::F(4) => self.visual.fine = !self.visual.fine,
             _ => return Ok(false),
@@ -547,7 +548,10 @@ fn dashboard(
                     lines: &lines,
                     field: None,
                     alert,
-                    controls: Controls::Overview(timer_state),
+                    controls: Controls::Overview {
+                        state: timer_state,
+                        multiple: count > 1,
+                    },
                 },
                 false,
             )?;
@@ -634,9 +638,12 @@ fn dashboard(
                 }
             },
             KeyCode::Char('u' | 'U') => {
-                match screen.working("Checking Cloudflare...", || {
-                    session.sync(store, SyncKind::Manual)
-                }) {
+                let progress = if count > 1 {
+                    format!("Checking all {count} hostnames with Cloudflare...")
+                } else {
+                    "Checking Cloudflare...".into()
+                };
+                match screen.working(&progress, || session.sync(store, SyncKind::Manual)) {
                     Ok(results) => {
                         let first_error = results.iter().find(|item| item.result.is_err());
                         alert = first_error.is_some();

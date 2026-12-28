@@ -146,13 +146,23 @@ pub fn run(storage: &Storage) -> Result<()> {
     }
 
     loop {
-        println!();
+        let count = session.hosts.len();
+        match schedule::status(storage) {
+            Ok(status) => println!("\nTimer  {status}"),
+            Err(error) => println!("\nTimer  {error}"),
+        }
         for (i, host) in session.hosts.iter().enumerate() {
             println!("  {}  {}", i + 1, host.profile.hostname);
         }
         let choice = ui.ask(
-            "Settings [A/E/R/T or Enter]",
-            "A Add names   E Edit name or token   R Remove   T Timer   Enter Done",
+            "Settings",
+            if !HostAction::Remove.available(count) {
+                "A Add names   E Edit name or token   T Timer   Enter Done"
+            } else if !HostAction::Add.available(count) {
+                "List full   E Edit name or token   R Remove   T Timer   Enter Done"
+            } else {
+                "A Add names   E Edit name or token   R Remove   T Timer   Enter Done"
+            },
             Input::OptionalText,
         )?;
         let action = match choice.to_ascii_lowercase().as_str() {
@@ -169,8 +179,12 @@ pub fn run(storage: &Storage) -> Result<()> {
                 continue;
             }
         };
-        if action == HostAction::Remove && session.hosts.len() == 1 {
-            println!("Keep one hostname. Use E to edit it or T to stop background sync.");
+        if !action.available(count) {
+            if action == HostAction::Remove {
+                println!("Keep one hostname. Use E to edit it or T to stop background sync.");
+            } else {
+                println!("List full. Edit or remove a hostname first.");
+            }
             continue;
         }
         let index = if action == HostAction::Add || session.hosts.len() == 1 {

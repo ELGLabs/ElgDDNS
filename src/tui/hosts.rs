@@ -139,9 +139,12 @@ pub(super) fn manage(
             }
             KeyCode::Char('a' | 'A') => HostAction::Add,
             KeyCode::Char('e' | 'E') => HostAction::Edit,
-            KeyCode::Char('r' | 'R') if count > 1 => HostAction::Remove,
+            KeyCode::Char('r' | 'R') => HostAction::Remove,
             _ => continue,
         };
+        if !action.available(count) {
+            continue;
+        }
         match Session::setup(store, screen, Some((session, action, selected))) {
             Ok(Some(new)) => {
                 *active = match action {
