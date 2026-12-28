@@ -424,10 +424,24 @@ impl Wizard for Screen {
     }
 }
 
-fn timer_info(store: &Storage) -> (Option<schedule::State>, String) {
+struct TimerInfo {
+    state: Option<schedule::State>,
+    text: String,
+    summary: String,
+}
+
+fn timer_info(store: &Storage) -> TimerInfo {
     match schedule::status(store) {
-        Ok(status) => (Some(status.state), status.to_string()),
-        Err(error) => (None, error.into()),
+        Ok(status) => TimerInfo {
+            state: Some(status.state),
+            text: status.to_string(),
+            summary: status.summary(),
+        },
+        Err(error) => TimerInfo {
+            state: None,
+            text: error.into(),
+            summary: "Unavailable".into(),
+        },
     }
 }
 
@@ -436,7 +450,12 @@ fn age(at: u64, current: u64) -> String {
         None => "time unavailable".into(),
         Some(0..=4) => "just now".into(),
         Some(seconds @ 5..=59) => format!("{seconds}s ago"),
-        Some(seconds) => format!("{} min ago", seconds / 60),
+        Some(seconds @ 60..=3599) => format!("{} min ago", seconds / 60),
+        Some(seconds @ 3600..=86_399) => format!("{}h {}m ago", seconds / 3600, seconds / 60 % 60),
+        Some(seconds @ 86_400..=86_399_999) => {
+            format!("{}d {}h ago", seconds / 86_400, seconds / 3600 % 24)
+        }
+        Some(_) => "over 999d ago".into(),
     }
 }
 
@@ -472,7 +491,7 @@ fn dashboard(
     }
     let mut menu = None;
     let mut active = 0;
-    let (mut timer_state, mut timer_text) = timer_info(store);
+    let mut timer = timer_info(store);
     let mut refresh = Instant::now() + Duration::from_secs(5);
     let mut notice_until = Instant::now() + Duration::from_secs(8);
     loop {
@@ -493,7 +512,7 @@ fn dashboard(
                     alert: false,
                     controls: Controls::Settings {
                         selected,
-                        timer: &timer_text,
+                        timer: &timer.summary,
                         hostname: &names,
                     },
                 },
@@ -517,7 +536,7 @@ fn dashboard(
                 if !message.is_empty() && (alert || Instant::now() < notice_until) {
                     message.clone()
                 } else {
-                    auto_sync_line(timer_state, session.state.last_background, current)
+                    auto_sync_line(timer.state, session.state.last_background, current)
                 },
             );
             for target in &profile.targets {
@@ -540,7 +559,7 @@ fn dashboard(
                 lines.push("Check failed on one or more names. Press E to see the list.".into());
             }
             lines.push(format!("Vault  {}", session.protection()));
-            lines.push(format!("Timer  {timer_text}"));
+            lines.push(format!("Timer  {}", timer.text));
             screen.present(
                 Page {
                     section: "OVERVIEW",
@@ -549,7 +568,7 @@ fn dashboard(
                     field: None,
                     alert,
                     controls: Controls::Overview {
-                        state: timer_state,
+                        state: timer.state,
                         multiple: count > 1,
                     },
                 },
@@ -559,7 +578,7 @@ fn dashboard(
         let code = match screen.input(Some(refresh))? {
             Wake::Deadline => {
                 refresh = Instant::now() + Duration::from_secs(5);
-                (timer_state, timer_text) = timer_info(store);
+                timer = timer_info(store);
                 let previous = session.state.last_background;
                 match hosts::refresh_session(store, &mut session, &mut active) {
                     Ok(true) => {
@@ -619,12 +638,12 @@ fn dashboard(
             }
             KeyCode::Char('s' | 'S') => {
                 menu = Some(Setting::default());
-                (timer_state, timer_text) = timer_info(store);
+                timer = timer_info(store);
             }
             KeyCode::Char('t' | 'T') => match schedule::offer(store, screen, &session) {
                 Ok(note) => {
                     menu = None;
-                    (timer_state, timer_text) = timer_info(store);
+                    timer = timer_info(store);
                     message = note;
                     alert = false;
                 }
@@ -632,7 +651,7 @@ fn dashboard(
                 Err(error @ (INTERRUPT | DISPLAY)) => return Err(error),
                 Err(error) => {
                     menu = None;
-                    (timer_state, timer_text) = timer_info(store);
+                    timer = timer_info(store);
                     message = error.into();
                     alert = true;
                 }
@@ -696,7 +715,7 @@ fn dashboard(
                     }
                     Err(error) => {
                         menu = None;
-                        (timer_state, timer_text) = timer_info(store);
+                        timer = timer_info(store);
                         message = error.into();
                         alert = true;
                     }
@@ -773,6 +792,23 @@ pub fn run() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn age_labels_fit_the_record_list_and_handle_clock_changes() {
+        assert_eq!(age(2, 1), "time unavailable");
+        for (seconds, expected) in [
+            (4, "just now"),
+            (5, "5s ago"),
+            (600, "10 min ago"),
+            (3600, "1h 0m ago"),
+            (86_399, "23h 59m ago"),
+            (90_000, "1d 1h ago"),
+            (u64::MAX, "over 999d ago"),
+        ] {
+            assert_eq!(age(0, seconds), expected);
+            assert!(expected.len() <= 16);
+        }
+    }
 
     #[test]
     fn hidden_actions_and_modified_shortcuts_are_not_accepted() {

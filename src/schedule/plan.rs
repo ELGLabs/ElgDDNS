@@ -98,22 +98,47 @@ pub enum State {
 #[derive(Debug)]
 pub struct Status {
     pub state: State,
-    pub label: String,
+    label: &'static str,
+    minutes: Option<Minutes>,
 }
 
 impl Status {
-    pub fn new(state: State, label: impl Into<String>) -> Self {
+    pub fn new(state: State, label: &'static str, minutes: Option<Minutes>) -> Self {
         Self {
             state,
-            label: label.into(),
+            label,
+            minutes,
+        }
+    }
+
+    /// The narrowest settings row has 23 columns for the value.
+    #[cfg(feature = "tui")]
+    pub fn summary(&self) -> String {
+        let status = match self.state {
+            State::Off => "Off",
+            State::Scheduled => "Scheduled",
+            State::Running => "Running",
+            State::Stopped => "Stopped",
+            State::Failed => "Failed",
+            State::Overdue => "Overdue",
+            State::External => "External",
+        };
+        match self.minutes {
+            Some(minutes) => format!("{status} / {minutes} min"),
+            None => status.into(),
         }
     }
 }
 
 impl std::fmt::Display for Status {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.label)?;
+        f.write_str(self.label)?;
+        if let Some(minutes) = self.minutes {
+            write!(f, " / {minutes} min")?;
+        }
         f.write_str(match self.state {
+            State::Stopped => " / restart to resume",
+            State::External if self.minutes.is_some() => " when started headless",
             State::Failed => " / last check failed",
             State::Overdue => " / overdue",
             _ => "",
@@ -182,15 +207,12 @@ impl Plan {
     pub fn status(self, store: &Storage) -> Result<Status> {
         let interval = self.minutes;
         let label = match self.mode {
-            Mode::Off => return Ok(Status::new(State::Off, "Off")),
+            Mode::Off => return Ok(Status::new(State::Off, "Off", None)),
             Mode::Worker if store.worker_lease()?.is_some() => {
-                return Ok(Status::new(
-                    State::Stopped,
-                    format!("Stopped / {interval} min / restart to resume"),
-                ));
+                return Ok(Status::new(State::Stopped, "Stopped", Some(interval)));
             }
-            Mode::Worker => format!("Background / {interval} min"),
-            mode => format!("{} / {interval} min", mode.label()),
+            Mode::Worker => "Background",
+            mode => mode.label(),
         };
         let state = if self.success == Some(false) {
             State::Failed
@@ -205,13 +227,31 @@ impl Plan {
         } else {
             State::Scheduled
         };
-        Ok(Status::new(state, label))
+        Ok(Status::new(state, label, Some(interval)))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "tui")]
+    #[test]
+    fn narrow_settings_keep_timer_health_and_interval_in_view() {
+        let minutes = Minutes::try_from(1440).unwrap();
+        for (state, label) in [
+            (State::Scheduled, "Scheduled"),
+            (State::Running, "Running"),
+            (State::Stopped, "Stopped"),
+            (State::Failed, "Failed"),
+            (State::Overdue, "Overdue"),
+            (State::External, "External"),
+        ] {
+            let status = Status::new(state, Mode::Windows.label(), Some(minutes));
+            assert_eq!(status.summary(), format!("{label} / 1440 min"));
+            assert!(status.summary().len() <= 23);
+        }
+    }
+
     #[test]
     fn only_short_lived_jobs_persist_identical_results() {
         let worker = Plan {

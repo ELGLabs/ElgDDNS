@@ -65,19 +65,15 @@ const UNCHANGED: &str = "Schedule unchanged.";
 
 pub fn status(store: &Storage) -> Result<Status> {
     if crate::container::active() || crate::container::service() {
-        return Ok(Status::new(
-            State::External,
-            format!(
-                "Service / {} min when started headless",
-                service_interval()?
-            ),
-        ));
+        let minutes = service_interval()?;
+        return Ok(Status::new(State::External, "Service", Some(minutes)));
     }
     let plan = Plan::load(store)?;
     if plan.mode == Mode::Off && store.worker_lease()?.is_none() {
         return Ok(Status::new(
             State::External,
             "Separate service running or worker stopping",
+            None,
         ));
     }
     plan.status(store)
